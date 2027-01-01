@@ -1,82 +1,64 @@
-"""Utility functions for aiohappyeyeballs."""
+"""Compatibility utilities."""
+import logging
+from logging import NullHandler
 
-import ipaddress
-import socket
+# enables celery 3.1.23 to start again
+from vine import promise  # noqa
+from vine.utils import wraps
 
-from .types import AddrInfoType
+try:
+    import fcntl
+except ImportError:  # pragma: no cover
+    fcntl = None  # noqa
 
 
-def addr_to_addr_infos(
-    addr: tuple[str, int, int, int] | tuple[str, int, int] | tuple[str, int] | None,
-) -> list[AddrInfoType] | None:
-    """Convert an address tuple to a list of addr_info tuples."""
-    if addr is None:
-        return None
-    host = addr[0]
-    port = addr[1]
-    is_ipv6 = ":" in host
-    if is_ipv6:
-        flowinfo = 0
-        scopeid = 0
-        addr_len = len(addr)
-        if addr_len >= 4:
-            scopeid = addr[3]  # type: ignore[misc]
-        if addr_len >= 3:
-            flowinfo = addr[2]  # type: ignore[misc]
-        addr = (host, port, flowinfo, scopeid)
-        family = socket.AF_INET6
+def set_cloexec(fd, cloexec):
+    """Set flag to close fd after exec."""
+    if fcntl is None:
+        return
+    try:
+        FD_CLOEXEC = fcntl.FD_CLOEXEC
+    except AttributeError:
+        raise NotImplementedError(
+            'close-on-exec flag not supported on this platform',
+        )
+    flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+    if cloexec:
+        flags |= FD_CLOEXEC
     else:
-        addr = (host, port)
-        family = socket.AF_INET
-    return [(family, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", addr)]
+        flags &= ~FD_CLOEXEC
+    return fcntl.fcntl(fd, fcntl.F_SETFD, flags)
 
 
-def pop_addr_infos_interleave(
-    addr_infos: list[AddrInfoType], interleave: int | None = None
-) -> None:
-    """
-    Pop addr_info from the list of addr_infos by family up to interleave times.
+def coro(gen):
+    """Decorator to mark generator as a co-routine."""
+    @wraps(gen)
+    def _boot(*args, **kwargs):
+        co = gen(*args, **kwargs)
+        next(co)
+        return co
 
-    The interleave parameter is used to know how many addr_infos for
-    each family should be popped of the top of the list.
-    """
-    if interleave is None:
-        interleave = 1
-    seen: dict[int, int] = {}
-    kept: list[AddrInfoType] = []
-    for addr_info in addr_infos:
-        family = addr_info[0]
-        count = seen.get(family, 0)
-        if count >= interleave:
-            kept.append(addr_info)
-        seen[family] = count + 1
-    addr_infos[:] = kept
+    return _boot
 
 
-def _addr_tuple_to_ip_address(
-    addr: tuple[str, int] | tuple[str, int, int, int],
-) -> tuple[ipaddress.IPv4Address, int] | tuple[ipaddress.IPv6Address, int, int, int]:
-    """Convert an address tuple to an IPv4Address."""
-    return (ipaddress.ip_address(addr[0]), *addr[1:])
+def str_to_bytes(s):
+    """Convert str to bytes."""
+    if isinstance(s, str):
+        return s.encode('utf-8', 'surrogatepass')
+    return s
 
 
-def remove_addr_infos(
-    addr_infos: list[AddrInfoType],
-    addr: tuple[str, int] | tuple[str, int, int, int],
-) -> None:
-    """
-    Remove an address from the list of addr_infos.
+def bytes_to_str(s):
+    """Convert bytes to str."""
+    if isinstance(s, bytes):
+        return s.decode('utf-8', 'surrogatepass')
+    return s
 
-    The addr value is typically the return value of
-    sock.getpeername().
-    """
-    kept = [ai for ai in addr_infos if ai[-1] != addr]
-    if len(kept) == len(addr_infos):
-        # Slow path in case addr is formatted differently
-        match_addr = _addr_tuple_to_ip_address(addr)
-        kept = [
-            ai for ai in addr_infos if _addr_tuple_to_ip_address(ai[-1]) != match_addr
-        ]
-    if len(kept) == len(addr_infos):
-        raise ValueError(f"Address {addr} not found in addr_infos")
-    addr_infos[:] = kept
+
+def get_logger(logger):
+    """Get logger by name."""
+    if isinstance(logger, str):
+        logger = logging.getLogger(logger)
+    if not logger.handlers:
+        logger.addHandler(NullHandler())
+    return logger
