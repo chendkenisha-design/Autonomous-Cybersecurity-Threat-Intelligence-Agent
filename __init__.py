@@ -1,154 +1,178 @@
-from __future__ import annotations
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
+#
+# This program and the accompanying materials are made available under
+# the terms of the Eclipse Public License v2.0 which accompanies this
+# distribution and is available at:
+#
+#     http://www.eclipse.org/legal/epl-2.0/
+#
+# This program may also be made available under the following secondary
+# licenses when the conditions for such availability set forth in the
+# Eclipse Public License v2.0 are satisfied:
+#
+#    GNU General Public License, Version 2.0, or any later versions of
+#    that license
+#
+# SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+#
+# Contributors:
+#     Ron Frederick - initial implementation, API, and documentation
 
-from typing import TYPE_CHECKING
+"""An asynchronous SSH2 library for Python"""
 
-from ._lazyimport import (
-    fix_package_names,
-    install_lazy_importer,
-    set_deprecated_aliases,
-)
+import importlib
 
-if TYPE_CHECKING or not install_lazy_importer():
-    from ._core._concurrency_utils import amap as amap
-    from ._core._concurrency_utils import as_completed as as_completed
-    from ._core._concurrency_utils import gather as gather
-    from ._core._contextmanagers import (
-        AsyncContextManagerMixin as AsyncContextManagerMixin,
-    )
-    from ._core._contextmanagers import ContextManagerMixin as ContextManagerMixin
-    from ._core._eventloop import current_time as current_time
-    from ._core._eventloop import get_all_backends as get_all_backends
-    from ._core._eventloop import get_available_backends as get_available_backends
-    from ._core._eventloop import get_cancelled_exc_class as get_cancelled_exc_class
-    from ._core._eventloop import run as run
-    from ._core._eventloop import sleep as sleep
-    from ._core._eventloop import sleep_forever as sleep_forever
-    from ._core._eventloop import sleep_until as sleep_until
-    from ._core._exceptions import BrokenResourceError as BrokenResourceError
-    from ._core._exceptions import BrokenWorkerInterpreter as BrokenWorkerInterpreter
-    from ._core._exceptions import BrokenWorkerProcess as BrokenWorkerProcess
-    from ._core._exceptions import BusyResourceError as BusyResourceError
-    from ._core._exceptions import ClosedResourceError as ClosedResourceError
-    from ._core._exceptions import ConnectionFailed as ConnectionFailed
-    from ._core._exceptions import DelimiterNotFound as DelimiterNotFound
-    from ._core._exceptions import EndOfStream as EndOfStream
-    from ._core._exceptions import FutureAlreadyFinished as FutureAlreadyFinished
-    from ._core._exceptions import FutureCancelled as FutureCancelled
-    from ._core._exceptions import FutureFailed as FutureFailed
-    from ._core._exceptions import FutureNotFinished as FutureNotFinished
-    from ._core._exceptions import IncompleteRead as IncompleteRead
-    from ._core._exceptions import NoEventLoopError as NoEventLoopError
-    from ._core._exceptions import RunFinishedError as RunFinishedError
-    from ._core._exceptions import TaskCancelled as TaskCancelled
-    from ._core._exceptions import TaskFailed as TaskFailed
-    from ._core._exceptions import TaskNotFinished as TaskNotFinished
-    from ._core._exceptions import (
-        TypedAttributeLookupError as TypedAttributeLookupError,
-    )
-    from ._core._exceptions import WouldBlock as WouldBlock
-    from ._core._fileio import AsyncFile as AsyncFile
-    from ._core._fileio import Path as Path
-    from ._core._fileio import open_file as open_file
-    from ._core._fileio import wrap_file as wrap_file
-    from ._core._futures import Future as Future
-    from ._core._resources import aclose_forcefully as aclose_forcefully
-    from ._core._signals import open_signal_receiver as open_signal_receiver
-    from ._core._sockets import TCPConnectable as TCPConnectable
-    from ._core._sockets import UNIXConnectable as UNIXConnectable
-    from ._core._sockets import as_connectable as as_connectable
-    from ._core._sockets import connect_tcp as connect_tcp
-    from ._core._sockets import connect_unix as connect_unix
-    from ._core._sockets import (
-        create_connected_udp_socket as create_connected_udp_socket,
-    )
-    from ._core._sockets import (
-        create_connected_unix_datagram_socket as create_connected_unix_datagram_socket,
-    )
-    from ._core._sockets import create_tcp_listener as create_tcp_listener
-    from ._core._sockets import create_udp_socket as create_udp_socket
-    from ._core._sockets import (
-        create_unix_datagram_socket as create_unix_datagram_socket,
-    )
-    from ._core._sockets import create_unix_listener as create_unix_listener
-    from ._core._sockets import getaddrinfo as getaddrinfo
-    from ._core._sockets import getnameinfo as getnameinfo
-    from ._core._sockets import notify_closing as notify_closing
-    from ._core._sockets import wait_readable as wait_readable
-    from ._core._sockets import wait_socket_readable as wait_socket_readable
-    from ._core._sockets import wait_socket_writable as wait_socket_writable
-    from ._core._sockets import wait_writable as wait_writable
-    from ._core._streams import (
-        create_memory_object_stream as create_memory_object_stream,
-    )
-    from ._core._subprocesses import open_process as open_process
-    from ._core._subprocesses import run_process as run_process
-    from ._core._synchronization import CapacityLimiter as CapacityLimiter
-    from ._core._synchronization import (
-        CapacityLimiterStatistics as CapacityLimiterStatistics,
-    )
-    from ._core._synchronization import Condition as Condition
-    from ._core._synchronization import ConditionStatistics as ConditionStatistics
-    from ._core._synchronization import Event as Event
-    from ._core._synchronization import EventStatistics as EventStatistics
-    from ._core._synchronization import Lock as Lock
-    from ._core._synchronization import LockStatistics as LockStatistics
-    from ._core._synchronization import ResourceGuard as ResourceGuard
-    from ._core._synchronization import Semaphore as Semaphore
-    from ._core._synchronization import SemaphoreStatistics as SemaphoreStatistics
-    from ._core._tasks import TASK_STATUS_IGNORED as TASK_STATUS_IGNORED
-    from ._core._tasks import CancelScope as CancelScope
-    from ._core._tasks import TaskHandle as TaskHandle
-    from ._core._tasks import create_task_group as create_task_group
-    from ._core._tasks import current_effective_deadline as current_effective_deadline
-    from ._core._tasks import fail_after as fail_after
-    from ._core._tasks import fail_at as fail_at
-    from ._core._tasks import move_on_after as move_on_after
-    from ._core._tasks import move_on_at as move_on_at
-    from ._core._tempfile import NamedTemporaryFile as NamedTemporaryFile
-    from ._core._tempfile import SpooledTemporaryFile as SpooledTemporaryFile
-    from ._core._tempfile import TemporaryDirectory as TemporaryDirectory
-    from ._core._tempfile import TemporaryFile as TemporaryFile
-    from ._core._tempfile import gettempdir as gettempdir
-    from ._core._tempfile import gettempdirb as gettempdirb
-    from ._core._tempfile import mkdtemp as mkdtemp
-    from ._core._tempfile import mkstemp as mkstemp
-    from ._core._testing import TaskInfo as TaskInfo
-    from ._core._testing import get_current_task as get_current_task
-    from ._core._testing import get_running_tasks as get_running_tasks
-    from ._core._testing import wait_all_tasks_blocked as wait_all_tasks_blocked
-    from ._core._typedattr import TypedAttributeProvider as TypedAttributeProvider
-    from ._core._typedattr import TypedAttributeSet as TypedAttributeSet
-    from ._core._typedattr import typed_attribute as typed_attribute
+from .version import __author__, __author_email__, __url__, __version__
 
-    # ruff: isort: off
-    from . import (
-        abc as abc,
-    )
-    from . import (
-        from_thread as from_thread,
-    )
-    from . import (
-        functools as functools,
-    )
-    from . import (
-        itertools as itertools,
-    )
-    from . import (
-        lowlevel as lowlevel,
-    )
-    from . import (
-        to_interpreter as to_interpreter,
-    )
-    from . import (
-        to_process as to_process,
-    )
-    from . import (
-        to_thread as to_thread,
-    )
+from .constants import *
 
-    fix_package_names()
-    set_deprecated_aliases(
-        {
-            "BrokenWorkerIntepreter": "anyio.BrokenWorkerInterpreter",
-        }
-    )
+from .agent import SSHAgentClient, SSHAgentKeyPair, connect_agent
+
+from .auth_keys import SSHAuthorizedKeys
+from .auth_keys import import_authorized_keys, read_authorized_keys
+
+from .channel import SSHClientChannel, SSHServerChannel
+from .channel import SSHTCPChannel, SSHUNIXChannel, SSHTunTapChannel
+
+from .client import SSHClient
+
+from .config import ConfigParseError
+
+from .forward import SSHForwarder
+
+from .connection import SSHAcceptor, SSHClientConnection, SSHServerConnection
+from .connection import SSHClientConnectionOptions, SSHServerConnectionOptions
+from .connection import SSHAcceptHandler
+from .connection import create_connection, create_server, connect, listen
+from .connection import connect_reverse, listen_reverse, get_server_host_key
+from .connection import get_server_auth_methods, run_client, run_server
+
+from .editor import SSHLineEditorChannel
+
+from .known_hosts import SSHKnownHosts
+from .known_hosts import import_known_hosts, read_known_hosts
+from .known_hosts import match_known_hosts
+
+from .listener import SSHListener
+
+from .logging import logger, set_log_level, set_sftp_log_level, set_debug_level
+
+from .misc import BytesOrStr
+from .misc import Error, DisconnectError, ChannelOpenError, ChannelListenError
+from .misc import ConnectionLost, CompressionError, HostKeyNotVerifiable
+from .misc import KeyExchangeFailed, IllegalUserName, MACError
+from .misc import PermissionDenied, ProtocolError, ProtocolNotSupported
+from .misc import ServiceNotAvailable, PasswordChangeRequired
+from .misc import BreakReceived, SignalReceived, TerminalSizeChanged
+
+from .pbe import KeyEncryptionError
+
+from .pkcs11 import load_pkcs11_keys
+
+from .process import SSHServerProcessFactory
+from .process import SSHClientProcess, SSHServerProcess
+from .process import SSHCompletedProcess, ProcessError
+from .process import TimeoutError # pylint: disable=redefined-builtin
+from .process import DEVNULL, PIPE, STDOUT
+
+from .public_key import SSHKey, SSHKeyPair, SSHCertificate
+from .public_key import KeyGenerationError, KeyImportError, KeyExportError
+from .public_key import generate_private_key, import_private_key
+from .public_key import import_public_key, import_certificate
+from .public_key import read_private_key, read_public_key, read_certificate
+from .public_key import read_private_key_list, read_public_key_list
+from .public_key import read_certificate_list
+from .public_key import load_keypairs, load_public_keys, load_certificates
+from .public_key import load_resident_keys
+
+from .rsa import set_default_skip_rsa_key_validation
+
+from .scp import scp
+
+from .session import DataType, SSHClientSession, SSHServerSession
+from .session import SSHTCPSession, SSHUNIXSession, SSHTunTapSession
+
+from .server import SSHServer
+
+from .sftp import SFTPClient, SFTPClientFile, SFTPServer, SFTPError
+from .sftp import SFTPEOFError, SFTPNoSuchFile, SFTPPermissionDenied
+from .sftp import SFTPFailure, SFTPBadMessage, SFTPNoConnection
+from .sftp import SFTPInvalidHandle, SFTPNoSuchPath, SFTPFileAlreadyExists
+from .sftp import SFTPWriteProtect, SFTPNoMedia, SFTPNoSpaceOnFilesystem
+from .sftp import SFTPQuotaExceeded, SFTPUnknownPrincipal, SFTPLockConflict
+from .sftp import SFTPDirNotEmpty, SFTPNotADirectory, SFTPInvalidFilename
+from .sftp import SFTPLinkLoop, SFTPCannotDelete, SFTPInvalidParameter
+from .sftp import SFTPFileIsADirectory, SFTPByteRangeLockConflict
+from .sftp import SFTPByteRangeLockRefused, SFTPDeletePending
+from .sftp import SFTPFileCorrupt, SFTPOwnerInvalid, SFTPGroupInvalid
+from .sftp import SFTPNoMatchingByteRangeLock
+from .sftp import SFTPConnectionLost, SFTPOpUnsupported
+from .sftp import SFTPAttrs, SFTPVFSAttrs, SFTPName, SFTPLimits
+from .sftp import SEEK_SET, SEEK_CUR, SEEK_END
+
+from .sshsig import SSHAllowedSigners
+from .sshsig import import_allowed_signers, read_allowed_signers
+from .sshsig import create_sshsig, validate_sshsig
+
+from .stream import SSHSocketSessionFactory, SSHServerSessionFactory
+from .stream import SFTPServerFactory, SSHReader, SSHWriter
+
+from .subprocess import SSHSubprocessReadPipe, SSHSubprocessWritePipe
+from .subprocess import SSHSubprocessProtocol, SSHSubprocessTransport
+
+# Register public key and key exchange algorithms, in order of preference
+for _module_name in ('sk_eddsa', 'sk_ecdsa', 'eddsa', 'ecdsa', 'rsa', 'dsa',
+                     'kex_dh', 'kex_rsa'):
+    _module = importlib.import_module('.' + _module_name, __name__)
+    _module.register_algorithms()
+
+__all__ = [
+    '__author__', '__author_email__', '__url__', '__version__',
+    'BreakReceived', 'BytesOrStr', 'ChannelListenError',
+    'ChannelOpenError', 'CompressionError', 'ConfigParseError',
+    'ConnectionLost', 'DEVNULL', 'DataType', 'DisconnectError', 'Error',
+    'HostKeyNotVerifiable', 'IllegalUserName', 'KeyEncryptionError',
+    'KeyExchangeFailed', 'KeyExportError', 'KeyGenerationError',
+    'KeyImportError', 'MACError', 'PIPE', 'PasswordChangeRequired',
+    'PermissionDenied', 'ProcessError', 'ProtocolError',
+    'ProtocolNotSupported', 'SEEK_CUR', 'SEEK_END', 'SEEK_SET',
+    'SFTPAttrs', 'SFTPBadMessage', 'SFTPByteRangeLockConflict',
+    'SFTPByteRangeLockRefused', 'SFTPCannotDelete', 'SFTPClient',
+    'SFTPClientFile', 'SFTPConnectionLost', 'SFTPDeletePending',
+    'SFTPDirNotEmpty', 'SFTPEOFError', 'SFTPError', 'SFTPFailure',
+    'SFTPFileAlreadyExists', 'SFTPFileCorrupt', 'SFTPFileIsADirectory',
+    'SFTPGroupInvalid', 'SFTPInvalidFilename', 'SFTPInvalidHandle',
+    'SFTPInvalidParameter', 'SFTPLimits', 'SFTPLinkLoop', 'SFTPLockConflict',
+    'SFTPName', 'SFTPNoConnection', 'SFTPNoMatchingByteRangeLock',
+    'SFTPNoMedia', 'SFTPNoSpaceOnFilesystem', 'SFTPNoSuchFile',
+    'SFTPNoSuchPath', 'SFTPNotADirectory', 'SFTPOpUnsupported',
+    'SFTPOwnerInvalid', 'SFTPPermissionDenied', 'SFTPQuotaExceeded',
+    'SFTPServer', 'SFTPServerFactory', 'SFTPUnknownPrincipal', 'SFTPVFSAttrs',
+    'SFTPWriteProtect', 'SSHAcceptHandler', 'SSHAcceptor', 'SSHAgentClient',
+    'SSHAgentKeyPair', 'SSHAuthorizedKeys', 'SSHCertificate', 'SSHClient',
+    'SSHClientChannel', 'SSHClientConnection', 'SSHClientConnectionOptions',
+    'SSHClientProcess', 'SSHClientSession', 'SSHCompletedProcess',
+    'SSHForwarder', 'SSHKey', 'SSHKeyPair', 'SSHKnownHosts',
+    'SSHLineEditorChannel', 'SSHListener', 'SSHReader', 'SSHServer',
+    'SSHServerChannel', 'SSHServerConnection',
+    'SSHServerConnectionOptions', 'SSHServerProcess',
+    'SSHServerProcessFactory', 'SSHServerSession',
+    'SSHServerSessionFactory', 'SSHSocketSessionFactory',
+    'SSHSubprocessProtocol', 'SSHSubprocessReadPipe',
+    'SSHSubprocessTransport', 'SSHSubprocessWritePipe', 'SSHTCPChannel',
+    'SSHTCPSession', 'SSHTunTapChannel', 'SSHTunTapSession',
+    'SSHUNIXChannel', 'SSHUNIXSession', 'SSHWriter',
+    'STDOUT', 'ServiceNotAvailable', 'SignalReceived', 'TerminalSizeChanged',
+    'TimeoutError', 'connect', 'connect_agent', 'connect_reverse',
+    'create_connection', 'create_server', 'create_sshsig',
+    'generate_private_key', 'get_server_auth_methods', 'get_server_host_key',
+    'import_authorized_keys', 'import_certificate', 'import_known_hosts',
+    'import_private_key', 'import_public_key', 'listen', 'listen_reverse',
+    'load_certificates', 'load_keypairs', 'load_pkcs11_keys',
+    'load_public_keys', 'load_resident_keys', 'logger', 'match_known_hosts',
+    'read_authorized_keys', 'read_certificate', 'read_certificate_list',
+    'read_known_hosts', 'read_private_key', 'read_private_key_list',
+    'read_public_key', 'read_public_key_list', 'run_client', 'run_server',
+    'scp', 'set_debug_level', 'set_default_skip_rsa_key_validation',
+    'set_log_level', 'set_sftp_log_level', 'validate_sshsig'
+]
