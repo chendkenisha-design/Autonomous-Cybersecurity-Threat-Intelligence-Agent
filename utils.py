@@ -1,64 +1,137 @@
-"""Compatibility utilities."""
-import logging
-from logging import NullHandler
+# This file is dual licensed under the terms of the Apache License, Version
+# 2.0, and the BSD License. See the LICENSE file in the root of this repository
+# for complete details.
 
-# enables celery 3.1.23 to start again
-from vine import promise  # noqa
-from vine.utils import wraps
+from __future__ import annotations
 
-try:
-    import fcntl
-except ImportError:  # pragma: no cover
-    fcntl = None  # noqa
+import enum
+import sys
+import types
+import typing
+import warnings
+from collections.abc import Sequence
 
 
-def set_cloexec(fd, cloexec):
-    """Set flag to close fd after exec."""
-    if fcntl is None:
+# We use a UserWarning subclass, instead of DeprecationWarning, because CPython
+# decided deprecation warnings should be invisible by default.
+class CryptographyDeprecationWarning(UserWarning):
+    pass
+
+
+# Several APIs were deprecated with no specific end-of-life date because of the
+# ubiquity of their use. They should not be removed until we agree on when that
+# cycle ends.
+DeprecatedIn36 = CryptographyDeprecationWarning
+DeprecatedIn40 = CryptographyDeprecationWarning
+DeprecatedIn41 = CryptographyDeprecationWarning
+DeprecatedIn42 = CryptographyDeprecationWarning
+DeprecatedIn43 = CryptographyDeprecationWarning
+DeprecatedIn47 = CryptographyDeprecationWarning
+DeprecatedIn50 = CryptographyDeprecationWarning
+DeprecatedIn51 = CryptographyDeprecationWarning
+
+
+# If you're wondering why we don't use `Buffer`, it's because `Buffer` would
+# be more accurately named: Bufferable. It means something which has an
+# `__buffer__`. Which means you can't actually treat the result as a buffer
+# (and do things like take a `len()`).
+Buffer = typing.Union[bytes, bytearray, memoryview]
+
+
+def _check_bytes(name: str, value: bytes) -> None:
+    if not isinstance(value, bytes):
+        raise TypeError(f"{name} must be bytes")
+
+
+def _check_byteslike(name: str, value: Buffer) -> None:
+    if isinstance(value, (bytes, bytearray, memoryview)):
         return
     try:
-        FD_CLOEXEC = fcntl.FD_CLOEXEC
-    except AttributeError:
-        raise NotImplementedError(
-            'close-on-exec flag not supported on this platform',
-        )
-    flags = fcntl.fcntl(fd, fcntl.F_GETFD)
-    if cloexec:
-        flags |= FD_CLOEXEC
-    else:
-        flags &= ~FD_CLOEXEC
-    return fcntl.fcntl(fd, fcntl.F_SETFD, flags)
+        memoryview(value)
+    except TypeError:
+        raise TypeError(f"{name} must be bytes-like")
 
 
-def coro(gen):
-    """Decorator to mark generator as a co-routine."""
-    @wraps(gen)
-    def _boot(*args, **kwargs):
-        co = gen(*args, **kwargs)
-        next(co)
-        return co
-
-    return _boot
+def int_to_bytes(integer: int, length: int | None = None) -> bytes:
+    if length == 0:
+        raise ValueError("length argument can't be 0")
+    return integer.to_bytes(
+        length or (integer.bit_length() + 7) // 8 or 1, "big"
+    )
 
 
-def str_to_bytes(s):
-    """Convert str to bytes."""
-    if isinstance(s, str):
-        return s.encode('utf-8', 'surrogatepass')
-    return s
+class InterfaceNotImplemented(Exception):
+    pass
 
 
-def bytes_to_str(s):
-    """Convert bytes to str."""
-    if isinstance(s, bytes):
-        return s.decode('utf-8', 'surrogatepass')
-    return s
+class _DeprecatedValue:
+    def __init__(self, value: object, message: str, warning_class):
+        self.value = value
+        self.message = message
+        self.warning_class = warning_class
 
 
-def get_logger(logger):
-    """Get logger by name."""
-    if isinstance(logger, str):
-        logger = logging.getLogger(logger)
-    if not logger.handlers:
-        logger.addHandler(NullHandler())
-    return logger
+class _ModuleWithDeprecations(types.ModuleType):
+    def __init__(self, module: types.ModuleType):
+        super().__init__(module.__name__)
+        self.__dict__["_module"] = module
+
+    def __getattr__(self, name: str) -> typing.Any:
+        obj = getattr(self._module, name)
+        if isinstance(obj, _DeprecatedValue):
+            warnings.warn(obj.message, obj.warning_class, stacklevel=2)
+            obj = obj.value
+        else:
+            # Cache non-deprecated attributes in our own `__dict__` so that
+            # subsequent lookups are ordinary module attribute accesses and
+            # don't pay for this `__getattr__` (which would otherwise defeat
+            # CPython's LOAD_ATTR module caching for every attribute of the
+            # module). `__setattr__` and `__delattr__` keep the cache
+            # coherent.
+            self.__dict__[name] = obj
+        return obj
+
+    def __setattr__(self, attr: str, value: object) -> None:
+        if isinstance(value, _DeprecatedValue):
+            self.__dict__.pop(attr, None)
+        else:
+            self.__dict__[attr] = value
+        setattr(self._module, attr, value)
+
+    def __delattr__(self, attr: str) -> None:
+        obj = getattr(self._module, attr)
+        if isinstance(obj, _DeprecatedValue):
+            warnings.warn(obj.message, obj.warning_class, stacklevel=2)
+
+        self.__dict__.pop(attr, None)
+        delattr(self._module, attr)
+
+    def __dir__(self) -> Sequence[str]:
+        return ["_module", *dir(self._module)]
+
+
+def deprecated(
+    value: object,
+    module_name: str,
+    message: str,
+    warning_class: type[Warning],
+    name: str | None = None,
+) -> _DeprecatedValue:
+    module = sys.modules[module_name]
+    if not isinstance(module, _ModuleWithDeprecations):
+        sys.modules[module_name] = module = _ModuleWithDeprecations(module)
+    dv = _DeprecatedValue(value, message, warning_class)
+    # Maintain backwards compatibility with `name is None` for pyOpenSSL.
+    if name is not None:
+        setattr(module, name, dv)
+    return dv
+
+
+# Python 3.10 changed representation of enums. We use well-defined object
+# representation and string representation from Python 3.9.
+class Enum(enum.Enum):
+    def __repr__(self) -> str:
+        return f"<{self.__class__.__name__}.{self._name_}: {self._value_!r}>"
+
+    def __str__(self) -> str:
+        return f"{self.__class__.__name__}.{self._name_}"
