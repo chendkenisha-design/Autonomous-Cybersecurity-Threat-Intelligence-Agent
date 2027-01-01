@@ -1,178 +1,176 @@
-# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
-#
-# This program and the accompanying materials are made available under
-# the terms of the Eclipse Public License v2.0 which accompanies this
-# distribution and is available at:
-#
-#     http://www.eclipse.org/legal/epl-2.0/
-#
-# This program may also be made available under the following secondary
-# licenses when the conditions for such availability set forth in the
-# Eclipse Public License v2.0 are satisfied:
-#
-#    GNU General Public License, Version 2.0, or any later versions of
-#    that license
-#
-# SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
-#
-# Contributors:
-#     Ron Frederick - initial implementation, API, and documentation
+"""Distributed Task Queue."""
+# :copyright: (c) 2017-2026 Asif Saif Uddin, celery core and individual
+#                 contributors, All rights reserved.
+# :copyright: (c) 2015-2016 Ask Solem.  All rights reserved.
+# :copyright: (c) 2012-2014 GoPivotal, Inc., All rights reserved.
+# :copyright: (c) 2009 - 2012 Ask Solem and individual contributors,
+#                 All rights reserved.
+# :license:   BSD (3 Clause), see LICENSE for more details.
 
-"""An asynchronous SSH2 library for Python"""
+import os
+import re
+import sys
+from collections import namedtuple
+from typing import TYPE_CHECKING
 
-import importlib
+# Lazy loading
+from . import local
 
-from .version import __author__, __author_email__, __url__, __version__
+# Save original os.write before eventlet/gevent can monkey-patch it.
+# This is needed for signal handlers (e.g., SIGINT) which may run inside
+# the eventlet hub's event loop. Using the patched os.write from within
+# the hub causes: RuntimeError('do not call blocking functions from the mainloop')
+# See: https://github.com/celery/celery/issues/10083
+_original_os_write = os.write
 
-from .constants import *
+SERIES = 'collider'
 
-from .agent import SSHAgentClient, SSHAgentKeyPair, connect_agent
+__version__ = '5.7.0'
+__author__ = 'Ask Solem'
+__contact__ = 'auvipy@gmail.com'
+__homepage__ = 'https://docs.celeryq.dev/'
+__docformat__ = 'restructuredtext'
+__keywords__ = 'task job queue distributed messaging actor'
 
-from .auth_keys import SSHAuthorizedKeys
-from .auth_keys import import_authorized_keys, read_authorized_keys
+# -eof meta-
 
-from .channel import SSHClientChannel, SSHServerChannel
-from .channel import SSHTCPChannel, SSHUNIXChannel, SSHTunTapChannel
+__all__ = (
+    'Celery', 'bugreport', 'shared_task', 'Task',
+    'current_app', 'current_task', 'maybe_signature',
+    'chain', 'chord', 'chunks', 'group', 'signature',
+    'xmap', 'xstarmap', 'uuid',
+)
 
-from .client import SSHClient
+VERSION_BANNER = f'{__version__} ({SERIES})'
 
-from .config import ConfigParseError
+version_info_t = namedtuple('version_info_t', (
+    'major', 'minor', 'micro', 'releaselevel', 'serial',
+))
 
-from .forward import SSHForwarder
+# bumpversion can only search for {current_version}
+# so we have to parse the version here.
+_temp = re.match(
+    r'(\d+)\.(\d+)\.(\d+)(.+)?', __version__).groups()
+VERSION = version_info = version_info_t(
+    int(_temp[0]), int(_temp[1]), int(_temp[2]), _temp[3] or '', '')
+del _temp
+del re
 
-from .connection import SSHAcceptor, SSHClientConnection, SSHServerConnection
-from .connection import SSHClientConnectionOptions, SSHServerConnectionOptions
-from .connection import SSHAcceptHandler
-from .connection import create_connection, create_server, connect, listen
-from .connection import connect_reverse, listen_reverse, get_server_host_key
-from .connection import get_server_auth_methods, run_client, run_server
+if os.environ.get('C_IMPDEBUG'):  # pragma: no cover
+    import builtins
 
-from .editor import SSHLineEditorChannel
+    def debug_import(name, locals=None, globals=None,
+                     fromlist=None, level=-1, real_import=builtins.__import__):
+        glob = globals or getattr(sys, 'emarfteg_'[::-1])(1).f_globals
+        importer_name = glob and glob.get('__name__') or 'unknown'
+        print(f'-- {importer_name} imports {name}')
+        return real_import(name, locals, globals, fromlist, level)
+    builtins.__import__ = debug_import
 
-from .known_hosts import SSHKnownHosts
-from .known_hosts import import_known_hosts, read_known_hosts
-from .known_hosts import match_known_hosts
+if TYPE_CHECKING:
+    from celery._state import current_app, current_task
+    from celery.app import shared_task
+    from celery.app.base import Celery
+    from celery.app.task import Task
+    from celery.app.utils import bugreport
+    from celery.canvas import (chain, chord, chunks, group, maybe_signature, signature, subtask, xmap,  # noqa
+                               xstarmap)
+    from celery.utils import uuid
 
-from .listener import SSHListener
+# Eventlet/gevent patching must happen before importing
+# anything else, so these tools must be at top-level.
 
-from .logging import logger, set_log_level, set_sftp_log_level, set_debug_level
 
-from .misc import BytesOrStr
-from .misc import Error, DisconnectError, ChannelOpenError, ChannelListenError
-from .misc import ConnectionLost, CompressionError, HostKeyNotVerifiable
-from .misc import KeyExchangeFailed, IllegalUserName, MACError
-from .misc import PermissionDenied, ProtocolError, ProtocolNotSupported
-from .misc import ServiceNotAvailable, PasswordChangeRequired
-from .misc import BreakReceived, SignalReceived, TerminalSizeChanged
+def _find_option_with_arg(argv, short_opts=None, long_opts=None):
+    """Search argv for options specifying short and longopt alternatives.
 
-from .pbe import KeyEncryptionError
+    Returns:
+        str: value for option found
+    Raises:
+        KeyError: if option not found.
+    """
+    for i, arg in enumerate(argv):
+        if arg.startswith('-'):
+            if long_opts and arg.startswith('--'):
+                name, sep, val = arg.partition('=')
+                if name in long_opts:
+                    return val if sep else argv[i + 1]
+            if short_opts and arg in short_opts:
+                return argv[i + 1]
+    raise KeyError('|'.join(short_opts or [] + long_opts or []))
 
-from .pkcs11 import load_pkcs11_keys
 
-from .process import SSHServerProcessFactory
-from .process import SSHClientProcess, SSHServerProcess
-from .process import SSHCompletedProcess, ProcessError
-from .process import TimeoutError # pylint: disable=redefined-builtin
-from .process import DEVNULL, PIPE, STDOUT
+def _patch_eventlet():
+    import eventlet.debug
 
-from .public_key import SSHKey, SSHKeyPair, SSHCertificate
-from .public_key import KeyGenerationError, KeyImportError, KeyExportError
-from .public_key import generate_private_key, import_private_key
-from .public_key import import_public_key, import_certificate
-from .public_key import read_private_key, read_public_key, read_certificate
-from .public_key import read_private_key_list, read_public_key_list
-from .public_key import read_certificate_list
-from .public_key import load_keypairs, load_public_keys, load_certificates
-from .public_key import load_resident_keys
+    eventlet.monkey_patch()
+    blockdetect = float(os.environ.get('EVENTLET_NOBLOCK', 0))
+    if blockdetect:
+        eventlet.debug.hub_blocking_detection(blockdetect, blockdetect)
 
-from .rsa import set_default_skip_rsa_key_validation
 
-from .scp import scp
+def _patch_gevent():
+    import gevent.monkey
+    import gevent.signal
 
-from .session import DataType, SSHClientSession, SSHServerSession
-from .session import SSHTCPSession, SSHUNIXSession, SSHTunTapSession
+    gevent.monkey.patch_all()
 
-from .server import SSHServer
 
-from .sftp import SFTPClient, SFTPClientFile, SFTPServer, SFTPError
-from .sftp import SFTPEOFError, SFTPNoSuchFile, SFTPPermissionDenied
-from .sftp import SFTPFailure, SFTPBadMessage, SFTPNoConnection
-from .sftp import SFTPInvalidHandle, SFTPNoSuchPath, SFTPFileAlreadyExists
-from .sftp import SFTPWriteProtect, SFTPNoMedia, SFTPNoSpaceOnFilesystem
-from .sftp import SFTPQuotaExceeded, SFTPUnknownPrincipal, SFTPLockConflict
-from .sftp import SFTPDirNotEmpty, SFTPNotADirectory, SFTPInvalidFilename
-from .sftp import SFTPLinkLoop, SFTPCannotDelete, SFTPInvalidParameter
-from .sftp import SFTPFileIsADirectory, SFTPByteRangeLockConflict
-from .sftp import SFTPByteRangeLockRefused, SFTPDeletePending
-from .sftp import SFTPFileCorrupt, SFTPOwnerInvalid, SFTPGroupInvalid
-from .sftp import SFTPNoMatchingByteRangeLock
-from .sftp import SFTPConnectionLost, SFTPOpUnsupported
-from .sftp import SFTPAttrs, SFTPVFSAttrs, SFTPName, SFTPLimits
-from .sftp import SEEK_SET, SEEK_CUR, SEEK_END
+def maybe_patch_concurrency(argv=None, short_opts=None,
+                            long_opts=None, patches=None):
+    """Apply eventlet/gevent monkeypatches.
 
-from .sshsig import SSHAllowedSigners
-from .sshsig import import_allowed_signers, read_allowed_signers
-from .sshsig import create_sshsig, validate_sshsig
+    With short and long opt alternatives that specify the command line
+    option to set the pool, this makes sure that anything that needs
+    to be patched is completed as early as possible.
+    (e.g., eventlet/gevent monkey patches).
+    """
+    argv = argv if argv else sys.argv
+    short_opts = short_opts if short_opts else ['-P']
+    long_opts = long_opts if long_opts else ['--pool']
+    patches = patches if patches else {'eventlet': _patch_eventlet,
+                                       'gevent': _patch_gevent}
+    try:
+        pool = _find_option_with_arg(argv, short_opts, long_opts)
+    except KeyError:
+        pass
+    else:
+        try:
+            patcher = patches[pool]
+        except KeyError:
+            pass
+        else:
+            patcher()
 
-from .stream import SSHSocketSessionFactory, SSHServerSessionFactory
-from .stream import SFTPServerFactory, SSHReader, SSHWriter
+        # set up eventlet/gevent environments ASAP
+        from celery import concurrency
+        if pool in concurrency.get_available_pool_names():
+            concurrency.get_implementation(pool)
 
-from .subprocess import SSHSubprocessReadPipe, SSHSubprocessWritePipe
-from .subprocess import SSHSubprocessProtocol, SSHSubprocessTransport
 
-# Register public key and key exchange algorithms, in order of preference
-for _module_name in ('sk_eddsa', 'sk_ecdsa', 'eddsa', 'ecdsa', 'rsa', 'dsa',
-                     'kex_dh', 'kex_rsa'):
-    _module = importlib.import_module('.' + _module_name, __name__)
-    _module.register_algorithms()
-
-__all__ = [
-    '__author__', '__author_email__', '__url__', '__version__',
-    'BreakReceived', 'BytesOrStr', 'ChannelListenError',
-    'ChannelOpenError', 'CompressionError', 'ConfigParseError',
-    'ConnectionLost', 'DEVNULL', 'DataType', 'DisconnectError', 'Error',
-    'HostKeyNotVerifiable', 'IllegalUserName', 'KeyEncryptionError',
-    'KeyExchangeFailed', 'KeyExportError', 'KeyGenerationError',
-    'KeyImportError', 'MACError', 'PIPE', 'PasswordChangeRequired',
-    'PermissionDenied', 'ProcessError', 'ProtocolError',
-    'ProtocolNotSupported', 'SEEK_CUR', 'SEEK_END', 'SEEK_SET',
-    'SFTPAttrs', 'SFTPBadMessage', 'SFTPByteRangeLockConflict',
-    'SFTPByteRangeLockRefused', 'SFTPCannotDelete', 'SFTPClient',
-    'SFTPClientFile', 'SFTPConnectionLost', 'SFTPDeletePending',
-    'SFTPDirNotEmpty', 'SFTPEOFError', 'SFTPError', 'SFTPFailure',
-    'SFTPFileAlreadyExists', 'SFTPFileCorrupt', 'SFTPFileIsADirectory',
-    'SFTPGroupInvalid', 'SFTPInvalidFilename', 'SFTPInvalidHandle',
-    'SFTPInvalidParameter', 'SFTPLimits', 'SFTPLinkLoop', 'SFTPLockConflict',
-    'SFTPName', 'SFTPNoConnection', 'SFTPNoMatchingByteRangeLock',
-    'SFTPNoMedia', 'SFTPNoSpaceOnFilesystem', 'SFTPNoSuchFile',
-    'SFTPNoSuchPath', 'SFTPNotADirectory', 'SFTPOpUnsupported',
-    'SFTPOwnerInvalid', 'SFTPPermissionDenied', 'SFTPQuotaExceeded',
-    'SFTPServer', 'SFTPServerFactory', 'SFTPUnknownPrincipal', 'SFTPVFSAttrs',
-    'SFTPWriteProtect', 'SSHAcceptHandler', 'SSHAcceptor', 'SSHAgentClient',
-    'SSHAgentKeyPair', 'SSHAuthorizedKeys', 'SSHCertificate', 'SSHClient',
-    'SSHClientChannel', 'SSHClientConnection', 'SSHClientConnectionOptions',
-    'SSHClientProcess', 'SSHClientSession', 'SSHCompletedProcess',
-    'SSHForwarder', 'SSHKey', 'SSHKeyPair', 'SSHKnownHosts',
-    'SSHLineEditorChannel', 'SSHListener', 'SSHReader', 'SSHServer',
-    'SSHServerChannel', 'SSHServerConnection',
-    'SSHServerConnectionOptions', 'SSHServerProcess',
-    'SSHServerProcessFactory', 'SSHServerSession',
-    'SSHServerSessionFactory', 'SSHSocketSessionFactory',
-    'SSHSubprocessProtocol', 'SSHSubprocessReadPipe',
-    'SSHSubprocessTransport', 'SSHSubprocessWritePipe', 'SSHTCPChannel',
-    'SSHTCPSession', 'SSHTunTapChannel', 'SSHTunTapSession',
-    'SSHUNIXChannel', 'SSHUNIXSession', 'SSHWriter',
-    'STDOUT', 'ServiceNotAvailable', 'SignalReceived', 'TerminalSizeChanged',
-    'TimeoutError', 'connect', 'connect_agent', 'connect_reverse',
-    'create_connection', 'create_server', 'create_sshsig',
-    'generate_private_key', 'get_server_auth_methods', 'get_server_host_key',
-    'import_authorized_keys', 'import_certificate', 'import_known_hosts',
-    'import_private_key', 'import_public_key', 'listen', 'listen_reverse',
-    'load_certificates', 'load_keypairs', 'load_pkcs11_keys',
-    'load_public_keys', 'load_resident_keys', 'logger', 'match_known_hosts',
-    'read_authorized_keys', 'read_certificate', 'read_certificate_list',
-    'read_known_hosts', 'read_private_key', 'read_private_key_list',
-    'read_public_key', 'read_public_key_list', 'run_client', 'run_server',
-    'scp', 'set_debug_level', 'set_default_skip_rsa_key_validation',
-    'set_log_level', 'set_sftp_log_level', 'validate_sshsig'
-]
+# this just creates a new module, that imports stuff on first attribute
+# access.  This makes the library faster to use.
+old_module, new_module = local.recreate_module(  # pragma: no cover
+    __name__,
+    by_module={
+        'celery.app': ['Celery', 'bugreport', 'shared_task'],
+        'celery.app.task': ['Task'],
+        'celery._state': ['current_app', 'current_task'],
+        'celery.canvas': [
+            'Signature', 'chain', 'chord', 'chunks', 'group',
+            'signature', 'maybe_signature', 'subtask',
+            'xmap', 'xstarmap',
+        ],
+        'celery.utils': ['uuid'],
+    },
+    __package__='celery', __file__=__file__,
+    __path__=__path__, __doc__=__doc__, __version__=__version__,
+    __author__=__author__, __contact__=__contact__,
+    __homepage__=__homepage__, __docformat__=__docformat__, local=local,
+    VERSION=VERSION, SERIES=SERIES, VERSION_BANNER=VERSION_BANNER,
+    version_info_t=version_info_t,
+    version_info=version_info,
+    maybe_patch_concurrency=maybe_patch_concurrency,
+    _find_option_with_arg=_find_option_with_arg,
+    _original_os_write=_original_os_write,
+)

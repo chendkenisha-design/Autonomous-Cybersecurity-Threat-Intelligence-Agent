@@ -1,288 +1,318 @@
-"""Exceptions used by amqp."""
-# Copyright (C) 2007-2008 Barry Pederson <bp@barryp.org>
+"""Celery error types.
 
-from struct import pack, unpack
+Error Hierarchy
+===============
+
+- :exc:`Exception`
+    - :exc:`celery.exceptions.CeleryError`
+        - :exc:`~celery.exceptions.ImproperlyConfigured`
+        - :exc:`~celery.exceptions.SecurityError`
+        - :exc:`~celery.exceptions.TaskPredicate`
+            - :exc:`~celery.exceptions.Ignore`
+            - :exc:`~celery.exceptions.Reject`
+            - :exc:`~celery.exceptions.Retry`
+        - :exc:`~celery.exceptions.TaskError`
+            - :exc:`~celery.exceptions.QueueNotFound`
+            - :exc:`~celery.exceptions.IncompleteStream`
+            - :exc:`~celery.exceptions.NotRegistered`
+            - :exc:`~celery.exceptions.AlreadyRegistered`
+            - :exc:`~celery.exceptions.TimeoutError`
+            - :exc:`~celery.exceptions.MaxRetriesExceededError`
+            - :exc:`~celery.exceptions.TaskRevokedError`
+            - :exc:`~celery.exceptions.InvalidTaskError`
+            - :exc:`~celery.exceptions.ChordError`
+        - :exc:`~celery.exceptions.BackendError`
+            - :exc:`~celery.exceptions.BackendGetMetaError`
+            - :exc:`~celery.exceptions.BackendStoreError`
+    - :class:`kombu.exceptions.KombuError`
+        - :exc:`~celery.exceptions.OperationalError`
+
+            Raised when a transport connection error occurs while
+            sending a message (be it a task, remote control command error).
+
+            .. note::
+                This exception does not inherit from
+                :exc:`~celery.exceptions.CeleryError`.
+    - **billiard errors** (prefork pool)
+        - :exc:`~celery.exceptions.SoftTimeLimitExceeded`
+        - :exc:`~celery.exceptions.TimeLimitExceeded`
+        - :exc:`~celery.exceptions.WorkerLostError`
+        - :exc:`~celery.exceptions.Terminated`
+- :class:`UserWarning`
+    - :class:`~celery.exceptions.CeleryWarning`
+        - :class:`~celery.exceptions.AlwaysEagerIgnored`
+        - :class:`~celery.exceptions.DuplicateNodenameWarning`
+        - :class:`~celery.exceptions.DuplicateTaskNameWarning`
+        - :class:`~celery.exceptions.FixupWarning`
+        - :class:`~celery.exceptions.NotConfigured`
+        - :class:`~celery.exceptions.SecurityWarning`
+- :exc:`BaseException`
+    - :exc:`SystemExit`
+        - :exc:`~celery.exceptions.WorkerTerminate`
+        - :exc:`~celery.exceptions.WorkerShutdown`
+"""
+
+import numbers
+
+from billiard.exceptions import SoftTimeLimitExceeded, Terminated, TimeLimitExceeded, WorkerLostError
+from click import ClickException
+from kombu.exceptions import OperationalError
 
 __all__ = (
-    'AMQPError',
-    'ConnectionError', 'ChannelError',
-    'RecoverableConnectionError', 'IrrecoverableConnectionError',
-    'RecoverableChannelError', 'IrrecoverableChannelError',
-    'ConsumerCancelled', 'ContentTooLarge', 'NoConsumers',
-    'ConnectionForced', 'InvalidPath', 'AccessRefused', 'NotFound',
-    'ResourceLocked', 'PreconditionFailed', 'FrameError', 'FrameSyntaxError',
-    'InvalidCommand', 'ChannelNotOpen', 'UnexpectedFrame', 'ResourceError',
-    'NotAllowed', 'AMQPNotImplementedError', 'InternalError',
-    'MessageNacked',
-    'AMQPDeprecationWarning',
+    'reraise',
+    # Warnings
+    'CeleryWarning',
+    'AlwaysEagerIgnored', 'DuplicateNodenameWarning',
+    'DuplicateTaskNameWarning', 'FixupWarning', 'NotConfigured',
+    'SecurityWarning',
+
+    # Core errors
+    'CeleryError',
+    'ImproperlyConfigured', 'SecurityError',
+
+    # Kombu (messaging) errors.
+    'OperationalError',
+
+    # Task semi-predicates
+    'TaskPredicate', 'Ignore', 'Reject', 'Retry',
+
+    # Task related errors.
+    'TaskError', 'QueueNotFound', 'IncompleteStream',
+    'NotRegistered', 'AlreadyRegistered', 'TimeoutError',
+    'MaxRetriesExceededError', 'TaskRevokedError',
+    'InvalidTaskError', 'ChordError',
+
+    # Backend related errors.
+    'BackendError', 'BackendGetMetaError', 'BackendStoreError',
+
+    # Billiard task errors.
+    'SoftTimeLimitExceeded', 'TimeLimitExceeded',
+    'WorkerLostError', 'Terminated',
+
+    # Deprecation warnings (forcing Python to emit them).
+    'CPendingDeprecationWarning', 'CDeprecationWarning',
+
+    # Worker shutdown semi-predicates (inherits from SystemExit).
+    'WorkerShutdown', 'WorkerTerminate',
+
+    'CeleryCommandException',
 )
 
+from celery.utils.serialization import get_pickleable_exception
 
-class AMQPDeprecationWarning(UserWarning):
-    """Warning for deprecated things."""
-
-
-class MessageNacked(Exception):
-    """Message was nacked by broker."""
+UNREGISTERED_FMT = """\
+Task of kind {0} never registered, please make sure it's imported.\
+"""
 
 
-class AMQPError(Exception):
-    """Base class for all AMQP exceptions."""
+def reraise(tp, value, tb=None):
+    """Reraise exception."""
+    if value.__traceback__ is not tb:
+        raise value.with_traceback(tb)
+    raise value
 
-    code = 0
 
-    def __init__(self, reply_text=None, method_sig=None,
-                 method_name=None, reply_code=None):
-        self.message = reply_text
-        self.reply_code = reply_code or self.code
-        self.reply_text = reply_text
-        self.method_sig = method_sig
-        self.method_name = method_name or ''
-        if method_sig and not self.method_name:
-            self.method_name = METHOD_NAME_MAP.get(method_sig, '')
-        Exception.__init__(self, reply_code,
-                           reply_text, method_sig, self.method_name)
+class CeleryWarning(UserWarning):
+    """Base class for all Celery warnings."""
+
+
+class AlwaysEagerIgnored(CeleryWarning):
+    """send_task ignores :setting:`task_always_eager` option."""
+
+
+class DuplicateNodenameWarning(CeleryWarning):
+    """Multiple workers are using the same nodename."""
+
+
+class DuplicateTaskNameWarning(CeleryWarning):
+    """Multiple callables are registered under the same task name."""
+
+
+class FixupWarning(CeleryWarning):
+    """Fixup related warning."""
+
+
+class NotConfigured(CeleryWarning):
+    """Celery hasn't been configured, as no config module has been found."""
+
+
+class SecurityWarning(CeleryWarning):
+    """Potential security issue found."""
+
+
+class CeleryError(Exception):
+    """Base class for all Celery errors."""
+
+
+class TaskPredicate(CeleryError):
+    """Base class for task-related semi-predicates."""
+
+
+class Retry(TaskPredicate):
+    """The task is to be retried later."""
+
+    #: Optional message describing context of retry.
+    message = None
+
+    #: Exception (if any) that caused the retry to happen.
+    exc = None
+
+    #: Time of retry (ETA), either :class:`numbers.Real` or
+    #: :class:`~datetime.datetime`.
+    when = None
+
+    def __init__(self, message=None, exc=None, when=None, is_eager=False,
+                 sig=None, **kwargs):
+        from kombu.utils.encoding import safe_repr
+        self.message = message
+        if isinstance(exc, str):
+            self.exc, self.excs = None, exc
+        else:
+            self.exc, self.excs = get_pickleable_exception(exc), safe_repr(exc) if exc else None
+        self.when = when
+        self.is_eager = is_eager
+        self.sig = sig
+        super().__init__(self, exc, when, **kwargs)
+
+    def humanize(self):
+        if isinstance(self.when, numbers.Number):
+            return f'in {self.when}s'
+        return f'at {self.when}'
 
     def __str__(self):
-        if self.method:
-            return '{0.method}: ({0.reply_code}) {0.reply_text}'.format(self)
-        return self.reply_text or '<{}: unknown error>'.format(
-            type(self).__name__
-        )
+        if self.message:
+            return self.message
+        if self.excs:
+            return f'Retry {self.humanize()}: {self.excs}'
+        return f'Retry {self.humanize()}'
 
-    @property
-    def method(self):
-        return self.method_name or self.method_sig
+    def __reduce__(self):
+        return self.__class__, (self.message, self.exc, self.when)
 
 
-class ConnectionError(AMQPError):
-    """AMQP Connection Error."""
+RetryTaskError = Retry  # XXX compat
 
 
-class ChannelError(AMQPError):
-    """AMQP Channel Error."""
+class Ignore(TaskPredicate):
+    """A task can raise this to ignore doing state updates."""
 
 
-class RecoverableChannelError(ChannelError):
-    """Exception class for recoverable channel errors."""
+class Reject(TaskPredicate):
+    """A task can raise this if it wants to reject/re-queue the message."""
 
+    def __init__(self, reason=None, requeue=False):
+        self.reason = reason
+        self.requeue = requeue
+        super().__init__(reason, requeue)
 
-class IrrecoverableChannelError(ChannelError):
-    """Exception class for irrecoverable channel errors."""
+    def __repr__(self):
+        return f'reject requeue={self.requeue}: {self.reason}'
 
 
-class RecoverableConnectionError(ConnectionError):
-    """Exception class for recoverable connection errors."""
+class ImproperlyConfigured(CeleryError):
+    """Celery is somehow improperly configured."""
 
 
-class IrrecoverableConnectionError(ConnectionError):
-    """Exception class for irrecoverable connection errors."""
+class SecurityError(CeleryError):
+    """Security related exception."""
 
 
-class Blocked(RecoverableConnectionError):
-    """AMQP Connection Blocked Predicate."""
+class TaskError(CeleryError):
+    """Task related errors."""
 
 
-class ConsumerCancelled(RecoverableConnectionError):
-    """AMQP Consumer Cancelled Predicate."""
+class QueueNotFound(KeyError, TaskError):
+    """Task routed to a queue not in ``conf.queues``."""
 
 
-class ContentTooLarge(RecoverableChannelError):
-    """AMQP Content Too Large Error."""
+class IncompleteStream(TaskError):
+    """Found the end of a stream of data, but the data isn't complete."""
 
-    code = 311
 
+class NotRegistered(KeyError, TaskError):
+    """The task is not registered."""
 
-class NoConsumers(RecoverableChannelError):
-    """AMQP No Consumers Error."""
+    def __repr__(self):
+        return UNREGISTERED_FMT.format(self)
 
-    code = 313
 
+class AlreadyRegistered(TaskError):
+    """The task is already registered."""
+    # XXX Unused
 
-class ConnectionForced(RecoverableConnectionError):
-    """AMQP Connection Forced Error."""
 
-    code = 320
+class TimeoutError(TaskError):
+    """The operation timed out."""
 
 
-class InvalidPath(IrrecoverableConnectionError):
-    """AMQP Invalid Path Error."""
+class MaxRetriesExceededError(TaskError):
+    """The tasks max restart limit has been exceeded."""
 
-    code = 402
+    def __init__(self, *args, **kwargs):
+        self.task_args = kwargs.pop("task_args", [])
+        self.task_kwargs = kwargs.pop("task_kwargs", dict())
+        super().__init__(*args, **kwargs)
 
 
-class AccessRefused(IrrecoverableChannelError):
-    """AMQP Access Refused Error."""
+class TaskRevokedError(TaskError):
+    """The task has been revoked, so no result available."""
 
-    code = 403
 
+class InvalidTaskError(TaskError):
+    """The task has invalid data or ain't properly constructed."""
 
-class NotFound(IrrecoverableChannelError):
-    """AMQP Not Found Error."""
 
-    code = 404
+class ChordError(TaskError):
+    """A task part of the chord raised an exception."""
 
 
-class ResourceLocked(RecoverableChannelError):
-    """AMQP Resource Locked Error."""
+class CPendingDeprecationWarning(PendingDeprecationWarning):
+    """Warning of pending deprecation."""
 
-    code = 405
 
+class CDeprecationWarning(DeprecationWarning):
+    """Warning of deprecation."""
 
-class PreconditionFailed(IrrecoverableChannelError):
-    """AMQP Precondition Failed Error."""
 
-    code = 406
+class WorkerTerminate(SystemExit):
+    """Signals that the worker should terminate immediately."""
 
 
-class FrameError(IrrecoverableConnectionError):
-    """AMQP Frame Error."""
+SystemTerminate = WorkerTerminate  # XXX compat
 
-    code = 501
 
+class WorkerShutdown(SystemExit):
+    """Signals that the worker should perform a warm shutdown."""
 
-class FrameSyntaxError(IrrecoverableConnectionError):
-    """AMQP Frame Syntax Error."""
 
-    code = 502
+class BackendError(Exception):
+    """An issue writing or reading to/from the backend."""
 
 
-class InvalidCommand(IrrecoverableConnectionError):
-    """AMQP Invalid Command Error."""
+class BackendGetMetaError(BackendError):
+    """An issue reading from the backend."""
 
-    code = 503
+    def __init__(self, *args, **kwargs):
+        self.task_id = kwargs.get('task_id', "")
 
+    def __repr__(self):
+        return super().__repr__() + " task_id:" + self.task_id
 
-class ChannelNotOpen(IrrecoverableConnectionError):
-    """AMQP Channel Not Open Error."""
-
-    code = 504
-
-
-class UnexpectedFrame(IrrecoverableConnectionError):
-    """AMQP Unexpected Frame."""
-
-    code = 505
-
-
-class ResourceError(RecoverableConnectionError):
-    """AMQP Resource Error."""
-
-    code = 506
-
-
-class NotAllowed(IrrecoverableConnectionError):
-    """AMQP Not Allowed Error."""
-
-    code = 530
-
-
-class AMQPNotImplementedError(IrrecoverableConnectionError):
-    """AMQP Not Implemented Error."""
-
-    code = 540
-
-
-class InternalError(IrrecoverableConnectionError):
-    """AMQP Internal Error."""
-
-    code = 541
-
-
-ERROR_MAP = {
-    311: ContentTooLarge,
-    313: NoConsumers,
-    320: ConnectionForced,
-    402: InvalidPath,
-    403: AccessRefused,
-    404: NotFound,
-    405: ResourceLocked,
-    406: PreconditionFailed,
-    501: FrameError,
-    502: FrameSyntaxError,
-    503: InvalidCommand,
-    504: ChannelNotOpen,
-    505: UnexpectedFrame,
-    506: ResourceError,
-    530: NotAllowed,
-    540: AMQPNotImplementedError,
-    541: InternalError,
-}
-
-
-def error_for_code(code, text, method, default):
-    try:
-        return ERROR_MAP[code](text, method, reply_code=code)
-    except KeyError:
-        return default(text, method, reply_code=code)
-
-
-METHOD_NAME_MAP = {
-    (10, 10): 'Connection.start',
-    (10, 11): 'Connection.start_ok',
-    (10, 20): 'Connection.secure',
-    (10, 21): 'Connection.secure_ok',
-    (10, 30): 'Connection.tune',
-    (10, 31): 'Connection.tune_ok',
-    (10, 40): 'Connection.open',
-    (10, 41): 'Connection.open_ok',
-    (10, 50): 'Connection.close',
-    (10, 51): 'Connection.close_ok',
-    (20, 10): 'Channel.open',
-    (20, 11): 'Channel.open_ok',
-    (20, 20): 'Channel.flow',
-    (20, 21): 'Channel.flow_ok',
-    (20, 40): 'Channel.close',
-    (20, 41): 'Channel.close_ok',
-    (30, 10): 'Access.request',
-    (30, 11): 'Access.request_ok',
-    (40, 10): 'Exchange.declare',
-    (40, 11): 'Exchange.declare_ok',
-    (40, 20): 'Exchange.delete',
-    (40, 21): 'Exchange.delete_ok',
-    (40, 30): 'Exchange.bind',
-    (40, 31): 'Exchange.bind_ok',
-    (40, 40): 'Exchange.unbind',
-    (40, 41): 'Exchange.unbind_ok',
-    (50, 10): 'Queue.declare',
-    (50, 11): 'Queue.declare_ok',
-    (50, 20): 'Queue.bind',
-    (50, 21): 'Queue.bind_ok',
-    (50, 30): 'Queue.purge',
-    (50, 31): 'Queue.purge_ok',
-    (50, 40): 'Queue.delete',
-    (50, 41): 'Queue.delete_ok',
-    (50, 50): 'Queue.unbind',
-    (50, 51): 'Queue.unbind_ok',
-    (60, 10): 'Basic.qos',
-    (60, 11): 'Basic.qos_ok',
-    (60, 20): 'Basic.consume',
-    (60, 21): 'Basic.consume_ok',
-    (60, 30): 'Basic.cancel',
-    (60, 31): 'Basic.cancel_ok',
-    (60, 40): 'Basic.publish',
-    (60, 50): 'Basic.return',
-    (60, 60): 'Basic.deliver',
-    (60, 70): 'Basic.get',
-    (60, 71): 'Basic.get_ok',
-    (60, 72): 'Basic.get_empty',
-    (60, 80): 'Basic.ack',
-    (60, 90): 'Basic.reject',
-    (60, 100): 'Basic.recover_async',
-    (60, 110): 'Basic.recover',
-    (60, 111): 'Basic.recover_ok',
-    (60, 120): 'Basic.nack',
-    (90, 10): 'Tx.select',
-    (90, 11): 'Tx.select_ok',
-    (90, 20): 'Tx.commit',
-    (90, 21): 'Tx.commit_ok',
-    (90, 30): 'Tx.rollback',
-    (90, 31): 'Tx.rollback_ok',
-    (85, 10): 'Confirm.select',
-    (85, 11): 'Confirm.select_ok',
-}
-
-
-for _method_id, _method_name in list(METHOD_NAME_MAP.items()):
-    METHOD_NAME_MAP[unpack('>I', pack('>HH', *_method_id))[0]] = \
-        _method_name
+
+class BackendStoreError(BackendError):
+    """An issue writing to the backend."""
+
+    def __init__(self, *args, **kwargs):
+        self.state = kwargs.get('state', "")
+        self.task_id = kwargs.get('task_id', "")
+
+    def __repr__(self):
+        return super().__repr__() + " state:" + self.state + " task_id:" + self.task_id
+
+
+class CeleryCommandException(ClickException):
+    """A general command exception which stores an exit code."""
+
+    def __init__(self, message, exit_code):
+        super().__init__(message=message)
+        self.exit_code = exit_code
