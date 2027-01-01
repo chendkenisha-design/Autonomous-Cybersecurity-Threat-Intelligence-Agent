@@ -1,40 +1,46 @@
-from typing import Any, Dict
-
-import os
-import yaml
+import argparse
 
 
-def set_log_file_path(
-    log_config_path: str, new_filename: str = "chroma.log"
-) -> Dict[str, Any]:
-    """This works with the standard log_config.yml file.
-    It will not work with custom log configs that may use different handlers"""
-    with open(f"{log_config_path}", "r") as file:
-        log_config = yaml.safe_load(file)
-    for handler in log_config["handlers"].values():
-        if handler.get("class") == "logging.handlers.RotatingFileHandler":
-            handler["filename"] = new_filename
+class DictAction(argparse.Action):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("metavar", "<name>=<value>")
+        super().__init__(*args, **kwargs)
 
-    return log_config
+    def __call__(self, parser, args, values, option_string=None):  # noqa: ARG002
+        d = getattr(args, self.dest) or {}
+
+        if isinstance(values, list):
+            kvs = values
+        else:
+            kvs = [values]
+
+        for kv in kvs:
+            key, value = kv.split("=", 1)
+            if not value:
+                raise argparse.ArgumentError(
+                    self,
+                    f'Could not parse argument "{values}" as k1=v1 k2=v2 ... format',
+                )
+            d[key] = value
+
+        setattr(args, self.dest, d)
 
 
-def get_directory_size(directory: str) -> int:
-    """Get the size of a directory in bytes"""
-    total = 0
-    with os.scandir(directory) as it:
-        for entry in it:
-            if entry.is_file():
-                total += entry.stat().st_size
-            elif entry.is_dir():
-                total += get_directory_size(entry.path)
-    return total
+def append_doc_link(help_message, path):
+    from dvc.utils import format_link
+
+    if not path:
+        return help_message
+    doc_base = "https://man.dvc.org/"
+    return f"{help_message}\nDocumentation: {format_link(doc_base + path)}"
 
 
-# https://stackoverflow.com/a/1094933
-def sizeof_fmt(num: int, suffix: str = "B") -> str:
-    n: float = float(num)
-    for unit in ("", "Ki", "Mi", "Gi", "Ti", "Pi", "Ei", "Zi"):
-        if abs(n) < 1024.0:
-            return f"{n:3.1f}{unit}{suffix}"
-        n /= 1024.0
-    return f"{n:.1f}Yi{suffix}"
+def hide_subparsers_from_help(subparsers):
+    # metavar needs to be explicitly set in order to hide subcommands
+    # from the 'positional arguments' choices list
+    # see: https://bugs.python.org/issue22848
+    # Need to set `add_help=False`, but avoid setting `help`
+    # (not even to `argparse.SUPPRESS`).
+    # NOTE: The argument is the parent subparser, not the subcommand parser.
+    cmds = [cmd for cmd, parser in subparsers.choices.items() if parser.add_help]
+    subparsers.metavar = "{{{}}}".format(",".join(cmds))
