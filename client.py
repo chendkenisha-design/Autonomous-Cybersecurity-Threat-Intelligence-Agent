@@ -1,426 +1,284 @@
-# Copyright (c) 2013-2025 by Ron Frederick <ronf@timeheart.net> and others.
-#
-# This program and the accompanying materials are made available under
-# the terms of the Eclipse Public License v2.0 which accompanies this
-# distribution and is available at:
-#
-#     http://www.eclipse.org/legal/epl-2.0/
-#
-# This program may also be made available under the following secondary
-# licenses when the conditions for such availability set forth in the
-# Eclipse Public License v2.0 are satisfied:
-#
-#    GNU General Public License, Version 2.0, or any later versions of
-#    that license
-#
-# SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
-#
-# Contributors:
-#     Ron Frederick - initial implementation, API, and documentation
+import os
 
-"""SSH client protocol handler"""
-
-from typing import TYPE_CHECKING, Optional
-
-from .auth import KbdIntPrompts, KbdIntResponse, PasswordChangeResponse
-from .misc import MaybeAwait
-from .public_key import KeyPairListArg, SSHKey
+from .api.client import APIClient
+from .constants import DEFAULT_MAX_POOL_SIZE, DEFAULT_TIMEOUT_SECONDS
+from .context import ContextAPI
+from .models.configs import ConfigCollection
+from .models.containers import ContainerCollection
+from .models.images import ImageCollection
+from .models.networks import NetworkCollection
+from .models.nodes import NodeCollection
+from .models.plugins import PluginCollection
+from .models.secrets import SecretCollection
+from .models.services import ServiceCollection
+from .models.swarm import Swarm
+from .models.volumes import VolumeCollection
+from .utils import kwargs_from_env
 
 
-if TYPE_CHECKING:
-    # pylint: disable=cyclic-import
-    from .connection import SSHClientConnection
-
-
-class SSHClient:
-    """SSH client protocol handler
-
-       Applications may subclass this when implementing an SSH client
-       to receive callbacks when certain events occur on the SSH
-       connection.
-
-       Whenever a new SSH client connection is opened, a corresponding
-       SSHClient object is created and the method :meth:`connection_made`
-       is called, passing in the :class:`SSHClientConnection` object.
-
-       When the connection is closed, the method :meth:`connection_lost`
-       is called with an exception representing the reason for the
-       disconnect, or `None` if the connection was closed cleanly.
-
-       For simple password or public key based authentication, nothing
-       needs to be defined here if the password or client keys are passed
-       in when the connection is created. However, to prompt interactively
-       or otherwise dynamically select these values, the methods
-       :meth:`password_auth_requested` and/or :meth:`public_key_auth_requested`
-       can be defined. Keyboard-interactive authentication is also supported
-       via :meth:`kbdint_auth_requested` and :meth:`kbdint_challenge_received`.
-
-       If the server sends an authentication banner, the method
-       :meth:`auth_banner_received` will be called.
-
-       If the server requires a password change, the method
-       :meth:`password_change_requested` will be called, followed by either
-       :meth:`password_changed` or :meth:`password_change_failed` depending
-       on whether the password change is successful.
-
-       .. note:: The authentication callbacks described here can be
-                 defined as coroutines. However, they may be cancelled if
-                 they are running when the SSH connection is closed by
-                 the server. If they attempt to catch the CancelledError
-                 exception to perform cleanup, they should make sure to
-                 re-raise it to allow AsyncSSH to finish its own cleanup.
-
+class DockerClient:
     """
+    A client for communicating with a Docker server.
 
-    # pylint: disable=unused-argument
+    Example:
 
-    def connection_made(self, conn: 'SSHClientConnection') -> None:
-        """Called when a connection is made
+        >>> import docker
+        >>> client = docker.DockerClient(base_url='unix://var/run/docker.sock')
 
-           This method is called as soon as the TCP connection completes.
-           The ``conn`` parameter should be stored if needed for later use.
+    Args:
+        base_url (str): URL to the Docker server. For example,
+            ``unix:///var/run/docker.sock`` or ``tcp://127.0.0.1:1234``.
+        version (str): The version of the API to use. Set to ``auto`` to
+            automatically detect the server's version. Default: ``1.35``
+        timeout (int): Default timeout for API calls, in seconds.
+        tls (bool or :py:class:`~docker.tls.TLSConfig`): Enable TLS. Pass
+            ``True`` to enable it with default options, or pass a
+            :py:class:`~docker.tls.TLSConfig` object to use custom
+            configuration.
+        user_agent (str): Set a custom user agent for requests to the server.
+        credstore_env (dict): Override environment variables when calling the
+            credential store process.
+        use_ssh_client (bool): If set to `True`, an ssh connection is made
+            via shelling out to the ssh client. Ensure the ssh client is
+            installed and configured on the host.
+        max_pool_size (int): The maximum number of connections
+            to save in the pool.
+    """
+    def __init__(self, *args, **kwargs):
+        self.api = APIClient(*args, **kwargs)
 
-           :param conn:
-               The connection which was successfully opened
-           :type conn: :class:`SSHClientConnection`
-
+    @classmethod
+    def from_env(cls, **kwargs):
         """
+        Return a client configured from environment variables.
 
-    def connection_lost(self, exc: Optional[Exception]) -> None:
-        """Called when a connection is lost or closed
+        The environment variables used are the same as those used by the
+        Docker command-line client. They are:
 
-           This method is called when a connection is closed. If the
-           connection is shut down cleanly, *exc* will be `None`.
-           Otherwise, it will be an exception explaining the reason for
-           the disconnect.
+        .. envvar:: DOCKER_HOST
 
-           :param exc:
-               The exception which caused the connection to close, or
-               `None` if the connection closed cleanly
-           :type exc: :class:`Exception`
+            The URL to the Docker host.
 
+        .. envvar:: DOCKER_TLS_VERIFY
+
+            Verify the host against a CA certificate.
+
+        .. envvar:: DOCKER_CERT_PATH
+
+            A path to a directory containing TLS certificates to use when
+            connecting to the Docker host.
+
+        Args:
+            version (str): The version of the API to use. Set to ``auto`` to
+                automatically detect the server's version. Default: ``auto``
+            timeout (int): Default timeout for API calls, in seconds.
+            max_pool_size (int): The maximum number of connections
+                to save in the pool.
+            environment (dict): The environment to read environment variables
+                from. Default: the value of ``os.environ``
+            credstore_env (dict): Override environment variables when calling
+                the credential store process.
+            use_ssh_client (bool): If set to `True`, an ssh connection is
+                made via shelling out to the ssh client. Ensure the ssh
+                client is installed and configured on the host.
+            use_context (bool): If ``True`` (the default), fall back to the
+                current Docker CLI context (``~/.docker/config.json`` /
+                ``DOCKER_CONTEXT``) when ``DOCKER_HOST`` is not set. This
+                allows the client to talk to Docker Desktop out of the box.
+
+        Example:
+
+            >>> import docker
+            >>> client = docker.from_env()
+
+        .. _`SSL version`:
+            https://docs.python.org/3.5/library/ssl.html#ssl.PROTOCOL_TLSv1
         """
+        timeout = kwargs.pop('timeout', DEFAULT_TIMEOUT_SECONDS)
+        max_pool_size = kwargs.pop('max_pool_size', DEFAULT_MAX_POOL_SIZE)
+        version = kwargs.pop('version', None)
+        use_ssh_client = kwargs.pop('use_ssh_client', False)
+        use_context = kwargs.pop('use_context', True)
+        environment = kwargs.get('environment') or os.environ
 
-    def debug_msg_received(self, msg: str, lang: str,
-                           always_display: bool) -> None:
-        """A debug message was received on this connection
+        params = kwargs_from_env(**kwargs)
+        if use_context and 'base_url' not in params:
+            for k, v in ContextAPI.kwargs_from_context(
+                    environment=environment).items():
+                params.setdefault(k, v)
 
-           This method is called when the other end of the connection sends
-           a debug message. Applications should implement this method if
-           they wish to process these debug messages.
+        return cls(
+            timeout=timeout,
+            max_pool_size=max_pool_size,
+            version=version,
+            use_ssh_client=use_ssh_client,
+            **params,
+        )
 
-           :param msg:
-               The debug message sent
-           :param lang:
-               The language the message is in
-           :param always_display:
-               Whether or not to display the message
-           :type msg: `str`
-           :type lang: `str`
-           :type always_display: `bool`
-
+    @classmethod
+    def from_context(cls, name=None, **kwargs):
         """
+        Return a client configured from a Docker CLI context.
 
-    def validate_host_public_key(self, host: str, addr: str,
-                                 port: int, key: SSHKey) -> bool:
-        """Return whether key is an authorized key for this host
+        With no ``name``, resolves the current context the same way the
+        Docker CLI does: ``DOCKER_CONTEXT`` env var, then the
+        ``currentContext`` field in ``~/.docker/config.json``, falling back
+        to the built-in ``default`` context. On a machine with Docker
+        Desktop installed this typically resolves to ``desktop-linux``.
 
-           Server host key validation can be supported by passing known
-           host keys in the ``known_hosts`` argument of
-           :func:`create_connection`. However, for more flexibility
-           in matching on the allowed set of keys, this method can be
-           implemented by the application to do the matching itself. It
-           should return `True` if the specified key is a valid host key
-           for the server being connected to.
+        Args:
+            name (str): Name of the context to load. ``None`` (the default)
+                means "use the current context".
+            version (str): The version of the API to use. Set to ``auto`` to
+                automatically detect the server's version.
+            timeout (int): Default timeout for API calls, in seconds.
+            max_pool_size (int): The maximum number of connections to save in
+                the pool.
+            use_ssh_client (bool): If ``True``, shell out to the ssh client
+                for ssh:// contexts.
 
-           By default, this method returns `False` for all host keys.
+        Example:
 
-               .. note:: This function only needs to report whether the
-                         public key provided is a valid key for this
-                         host. If it is, AsyncSSH will verify that the
-                         server possesses the corresponding private key
-                         before allowing the validation to succeed.
-
-           :param host:
-               The hostname of the target host
-           :param addr:
-               The IP address of the target host
-           :param port:
-               The port number on the target host
-           :param key:
-               The public key sent by the server
-           :type host: `str`
-           :type addr: `str`
-           :type port: `int`
-           :type key: :class:`SSHKey` *public key*
-
-           :returns: A `bool` indicating if the specified key is a valid
-                     key for the target host
-
+            >>> import docker
+            >>> client = docker.DockerClient.from_context()
+            >>> # or, pick a specific context:
+            >>> client = docker.DockerClient.from_context('desktop-linux')
         """
+        timeout = kwargs.pop('timeout', DEFAULT_TIMEOUT_SECONDS)
+        max_pool_size = kwargs.pop('max_pool_size', DEFAULT_MAX_POOL_SIZE)
+        version = kwargs.pop('version', None)
+        use_ssh_client = kwargs.pop('use_ssh_client', False)
 
-        return False # pragma: no cover
+        params = ContextAPI.kwargs_from_context(name=name)
+        params.update(kwargs)
 
-    def validate_host_ca_key(self, host: str, addr: str,
-                             port: int, key: SSHKey) -> bool:
-        """Return whether key is an authorized CA key for this host
+        return cls(
+            timeout=timeout,
+            max_pool_size=max_pool_size,
+            version=version,
+            use_ssh_client=use_ssh_client,
+            **params,
+        )
 
-           Server host certificate validation can be supported by passing
-           known host CA keys in the ``known_hosts`` argument of
-           :func:`create_connection`. However, for more flexibility
-           in matching on the allowed set of keys, this method can be
-           implemented by the application to do the matching itself. It
-           should return `True` if the specified key is a valid certificate
-           authority key for the server being connected to.
-
-           By default, this method returns `False` for all CA keys.
-
-               .. note:: This function only needs to report whether the
-                         public key provided is a valid CA key for this
-                         host. If it is, AsyncSSH will verify that the
-                         certificate is valid, that the host is one of
-                         the valid principals for the certificate, and
-                         that the server possesses the private key
-                         corresponding to the public key in the certificate
-                         before allowing the validation to succeed.
-
-           :param host:
-               The hostname of the target host
-           :param addr:
-               The IP address of the target host
-           :param port:
-               The port number on the target host
-           :param key:
-               The public key which signed the certificate sent by the server
-           :type host: `str`
-           :type addr: `str`
-           :type port: `int`
-           :type key: :class:`SSHKey` *public key*
-
-           :returns: A `bool` indicating if the specified key is a valid
-                     CA key for the target host
-
+    # Resources
+    @property
+    def configs(self):
         """
-
-        return False # pragma: no cover
-
-    def auth_banner_received(self, msg: str, lang: str) -> None:
-        """An incoming authentication banner was received
-
-           This method is called when the server sends a banner to display
-           during authentication. Applications should implement this method
-           if they wish to do something with the banner.
-
-           :param msg:
-               The message the server wanted to display
-           :param lang:
-               The language the message is in
-           :type msg: `str`
-           :type lang: `str`
-
+        An object for managing configs on the server. See the
+        :doc:`configs documentation <configs>` for full details.
         """
+        return ConfigCollection(client=self)
 
-    def begin_auth(self, username: str) -> None:
-        """Begin client authentication
-
-           This method is called when client authentication is about to
-           begin. Applications may store the username passed here to
-           be used in future authentication callbacks.
-
+    @property
+    def containers(self):
         """
-
-    def auth_completed(self) -> None:
-        """Authentication was completed successfully
-
-           This method is called when authentication has completed
-           successfully. Applications may use this method to create
-           whatever client sessions and direct TCP/IP or UNIX domain
-           connections are needed and/or set up listeners for incoming
-           TCP/IP or UNIX domain connections coming from the server.
-           However, :func:`create_connection` now blocks until
-           authentication is complete, so any code which wishes to
-           use the SSH connection can simply follow that call and
-           doesn't need to be performed in a callback.
-
+        An object for managing containers on the server. See the
+        :doc:`containers documentation <containers>` for full details.
         """
+        return ContainerCollection(client=self)
 
-    def public_key_auth_requested(self) -> \
-            MaybeAwait[Optional[KeyPairListArg]]:
-        """Public key authentication has been requested
-
-           This method should return a private key corresponding to
-           the user that authentication is being attempted for.
-
-           This method may be called multiple times and can return a
-           different key to try each time it is called. When there are
-           no keys left to try, it should return `None` to indicate
-           that some other authentication method should be tried.
-
-           If client keys were provided when the connection was opened,
-           they will be tried before this method is called.
-
-           If blocking operations need to be performed to determine the
-           key to authenticate with, this method may be defined as a
-           coroutine.
-
-           :returns: A key as described in :ref:`SpecifyingPrivateKeys`
-                     or `None` to move on to another authentication
-                     method
-
+    @property
+    def images(self):
         """
-
-        return None # pragma: no cover
-
-    def password_auth_requested(self) -> MaybeAwait[Optional[str]]:
-        """Password authentication has been requested
-
-           This method should return a string containing the password
-           corresponding to the user that authentication is being
-           attempted for. It may be called multiple times and can
-           return a different password to try each time, but most
-           servers have a limit on the number of attempts allowed.
-           When there's no password left to try, this method should
-           return `None` to indicate that some other authentication
-           method should be tried.
-
-           If a password was provided when the connection was opened,
-           it will be tried before this method is called.
-
-           If blocking operations need to be performed to determine the
-           password to authenticate with, this method may be defined as
-           a coroutine.
-
-           :returns: A string containing the password to authenticate
-                     with or `None` to move on to another authentication
-                     method
-
+        An object for managing images on the server. See the
+        :doc:`images documentation <images>` for full details.
         """
+        return ImageCollection(client=self)
 
-        return None # pragma: no cover
-
-    def password_change_requested(self, prompt: str, lang: str) -> \
-            MaybeAwait[PasswordChangeResponse]:
-        """A password change has been requested
-
-           This method is called when password authentication was
-           attempted and the user's password was expired on the
-           server. To request a password change, this method should
-           return a tuple of two strings containing the old and new
-           passwords. Otherwise, it should return `NotImplemented`.
-
-           If blocking operations need to be performed to determine the
-           passwords to authenticate with, this method may be defined
-           as a coroutine.
-
-           By default, this method returns `NotImplemented`.
-
-           :param prompt:
-               The prompt requesting that the user enter a new password
-           :param lang:
-               The language that the prompt is in
-           :type prompt: `str`
-           :type lang: `str`
-
-           :returns: A tuple of two strings containing the old and new
-                     passwords or `NotImplemented` if password changes
-                     aren't supported
-
+    @property
+    def networks(self):
         """
-
-        return NotImplemented # pragma: no cover
-
-    def password_changed(self) -> None:
-        """The requested password change was successful
-
-           This method is called to indicate that a requested password
-           change was successful. It is generally followed by a call to
-           :meth:`auth_completed` since this means authentication was
-           also successful.
-
+        An object for managing networks on the server. See the
+        :doc:`networks documentation <networks>` for full details.
         """
+        return NetworkCollection(client=self)
 
-    def password_change_failed(self) -> None:
-        """The requested password change has failed
-
-           This method is called to indicate that a requested password
-           change failed, generally because the requested new password
-           doesn't meet the password criteria on the remote system.
-           After this method is called, other forms of authentication
-           will automatically be attempted.
-
+    @property
+    def nodes(self):
         """
-
-    def kbdint_auth_requested(self) -> MaybeAwait[Optional[str]]:
-        """Keyboard-interactive authentication has been requested
-
-           This method should return a string containing a comma-separated
-           list of submethods that the server should use for
-           keyboard-interactive authentication. An empty string can be
-           returned to let the server pick the type of keyboard-interactive
-           authentication to perform. If keyboard-interactive authentication
-           is not supported, `None` should be returned.
-
-           By default, keyboard-interactive authentication is supported
-           if a password was provided when the :class:`SSHClient` was
-           created and it hasn't been sent yet. If the challenge is not
-           a password challenge, this authentication will fail. This
-           method and the :meth:`kbdint_challenge_received` method can be
-           overridden if other forms of challenge should be supported.
-
-           If blocking operations need to be performed to determine the
-           submethods to request, this method may be defined as a
-           coroutine.
-
-           :returns: A string containing the submethods the server should
-                     use for authentication or `None` to move on to
-                     another authentication method
-
+        An object for managing nodes on the server. See the
+        :doc:`nodes documentation <nodes>` for full details.
         """
+        return NodeCollection(client=self)
 
-        return NotImplemented # pragma: no cover
-
-    def kbdint_challenge_received(self, name: str, instructions: str,
-                                  lang: str, prompts: KbdIntPrompts) -> \
-            MaybeAwait[Optional[KbdIntResponse]]:
-        """A keyboard-interactive auth challenge has been received
-
-           This method is called when the server sends a keyboard-interactive
-           authentication challenge.
-
-           The return value should be a list of strings of the same length
-           as the number of prompts provided if the challenge can be
-           answered, or `None` to indicate that some other form of
-           authentication should be attempted.
-
-           If blocking operations need to be performed to determine the
-           responses to authenticate with, this method may be defined
-           as a coroutine.
-
-           By default, this method will look for a challenge consisting
-           of a single 'Password:' prompt, and call the method
-           :meth:`password_auth_requested` to provide the response.
-           It will also ignore challenges with no prompts (generally used
-           to provide instructions). Any other form of challenge will
-           cause this method to return `None` to move on to another
-           authentication method.
-
-           :param name:
-               The name of the challenge
-           :param instructions:
-               Instructions to the user about how to respond to the challenge
-           :param lang:
-               The language the challenge is in
-           :param prompts:
-               The challenges the user should respond to and whether or
-               not the responses should be echoed when they are entered
-           :type name: `str`
-           :type instructions: `str`
-           :type lang: `str`
-           :type prompts: `list` of tuples of `str` and `bool`
-
-           :returns: List of string responses to the challenge or `None`
-                     to move on to another authentication method
-
+    @property
+    def plugins(self):
         """
+        An object for managing plugins on the server. See the
+        :doc:`plugins documentation <plugins>` for full details.
+        """
+        return PluginCollection(client=self)
 
-        return None # pragma: no cover
+    @property
+    def secrets(self):
+        """
+        An object for managing secrets on the server. See the
+        :doc:`secrets documentation <secrets>` for full details.
+        """
+        return SecretCollection(client=self)
+
+    @property
+    def services(self):
+        """
+        An object for managing services on the server. See the
+        :doc:`services documentation <services>` for full details.
+        """
+        return ServiceCollection(client=self)
+
+    @property
+    def swarm(self):
+        """
+        An object for managing a swarm on the server. See the
+        :doc:`swarm documentation <swarm>` for full details.
+        """
+        return Swarm(client=self)
+
+    @property
+    def volumes(self):
+        """
+        An object for managing volumes on the server. See the
+        :doc:`volumes documentation <volumes>` for full details.
+        """
+        return VolumeCollection(client=self)
+
+    # Top-level methods
+    def events(self, *args, **kwargs):
+        return self.api.events(*args, **kwargs)
+    events.__doc__ = APIClient.events.__doc__
+
+    def df(self):
+        return self.api.df()
+    df.__doc__ = APIClient.df.__doc__
+
+    def info(self, *args, **kwargs):
+        return self.api.info(*args, **kwargs)
+    info.__doc__ = APIClient.info.__doc__
+
+    def login(self, *args, **kwargs):
+        return self.api.login(*args, **kwargs)
+    login.__doc__ = APIClient.login.__doc__
+
+    def ping(self, *args, **kwargs):
+        return self.api.ping(*args, **kwargs)
+    ping.__doc__ = APIClient.ping.__doc__
+
+    def version(self, *args, **kwargs):
+        return self.api.version(*args, **kwargs)
+    version.__doc__ = APIClient.version.__doc__
+
+    def close(self):
+        return self.api.close()
+    close.__doc__ = APIClient.close.__doc__
+
+    def __getattr__(self, name):
+        s = [f"'DockerClient' object has no attribute '{name}'"]
+        # If a user calls a method on APIClient, they
+        if hasattr(APIClient, name):
+            s.append("In Docker SDK for Python 2.0, this method is now on the "
+                     "object APIClient. See the low-level API section of the "
+                     "documentation for more details.")
+        raise AttributeError(' '.join(s))
+
+
+from_env = DockerClient.from_env
+from_context = DockerClient.from_context
