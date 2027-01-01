@@ -1,36 +1,25 @@
-"""Utility functions.
+# Copyright 2020 The HuggingFace Datasets Authors and the TensorFlow Datasets Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
-Don't import from here directly anymore, as these are only
-here for backwards compatibility.
-"""
-from kombu.utils.objects import cached_property
-from kombu.utils.uuid import uuid
-
-from .functional import chunks, memoize, noop
-from .imports import gen_task_name, import_from_cwd, instantiate
-from .imports import qualname as get_full_cls_name
-from .imports import symbol_by_name as get_cls_by_name
-# ------------------------------------------------------------------------ #
-# > XXX Compat
-from .log import LOG_LEVELS
-from .nodenames import nodename, nodesplit, worker_direct
-
-gen_unique_id = uuid
-
-__all__ = (
-    'LOG_LEVELS',
-    'cached_property',
-    'chunks',
-    'gen_task_name',
-    'gen_unique_id',
-    'get_cls_by_name',
-    'get_full_cls_name',
-    'import_from_cwd',
-    'instantiate',
-    'memoize',
-    'nodename',
-    'nodesplit',
-    'noop',
-    'uuid',
-    'worker_direct'
+from . import tqdm as _tqdm  # _tqdm is the module
+from .experimental import experimental
+from .info_utils import VerificationMode
+from .logging import disable_progress_bar, enable_progress_bar, is_progress_bar_enabled
+from .tqdm import (
+    are_progress_bars_disabled,
+    disable_progress_bars,
+    enable_progress_bars,
+    tqdm,
 )
+from .version import Version
