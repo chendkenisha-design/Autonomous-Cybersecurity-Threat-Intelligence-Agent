@@ -1,484 +1,532 @@
-from typing import Optional, Sequence
-from uuid import UUID
+import json
+import struct
+import urllib
+from functools import partial
 
-from overrides import override
-import httpx
-from chromadb.api import AdminAPI, ClientAPI, ServerAPI
-from chromadb.api.configuration import CollectionConfiguration
-from chromadb.api.shared_system_client import SharedSystemClient
-from chromadb.api.types import (
-    CollectionMetadata,
-    DataLoader,
-    Documents,
-    Embeddable,
-    EmbeddingFunction,
-    Embeddings,
-    GetResult,
-    IDs,
-    Include,
-    Loadable,
-    Metadatas,
-    QueryResult,
-    URIs,
+import requests
+import requests.adapters
+import requests.exceptions
+
+from .. import auth
+from ..constants import (
+    DEFAULT_MAX_POOL_SIZE,
+    DEFAULT_NUM_POOLS,
+    DEFAULT_NUM_POOLS_SSH,
+    DEFAULT_TIMEOUT_SECONDS,
+    DEFAULT_USER_AGENT,
+    IS_WINDOWS_PLATFORM,
+    MINIMUM_DOCKER_API_VERSION,
+    STREAM_HEADER_SIZE_BYTES,
 )
-from chromadb.auth import UserIdentity
-from chromadb.auth.utils import maybe_set_tenant_and_database
-from chromadb.config import Settings, System
-from chromadb.config import DEFAULT_TENANT, DEFAULT_DATABASE
-from chromadb.api.models.Collection import Collection, CollectionName
-from chromadb.errors import ChromaError
-from chromadb.types import Database, Tenant, Where, WhereDocument
-import chromadb.utils.embedding_functions as ef
+from ..errors import (
+    DockerException,
+    InvalidVersion,
+    TLSParameterError,
+    create_api_error_from_http_exception,
+)
+from ..tls import TLSConfig
+from ..transport import UnixHTTPAdapter
+from ..utils import check_resource, config, update_headers, utils
+from ..utils.json_stream import json_stream
+from ..utils.proxy import ProxyConfig
+from ..utils.socket import consume_socket_output, demux_adaptor, frames_iter
+from .build import BuildApiMixin
+from .config import ConfigApiMixin
+from .container import ContainerApiMixin
+from .daemon import DaemonApiMixin
+from .exec_api import ExecApiMixin
+from .image import ImageApiMixin
+from .network import NetworkApiMixin
+from .plugin import PluginApiMixin
+from .secret import SecretApiMixin
+from .service import ServiceApiMixin
+from .swarm import SwarmApiMixin
+from .volume import VolumeApiMixin
+
+try:
+    from ..transport import NpipeHTTPAdapter
+except ImportError:
+    pass
+
+try:
+    from ..transport import SSHHTTPAdapter
+except ImportError:
+    pass
 
 
-class Client(SharedSystemClient, ClientAPI):
-    """A client for Chroma. This is the main entrypoint for interacting with Chroma.
-    A client internally stores its tenant and database and proxies calls to a
-    Server API instance of Chroma. It treats the Server API and corresponding System
-    as a singleton, so multiple clients connecting to the same resource will share the
-    same API instance.
+class APIClient(
+        requests.Session,
+        BuildApiMixin,
+        ConfigApiMixin,
+        ContainerApiMixin,
+        DaemonApiMixin,
+        ExecApiMixin,
+        ImageApiMixin,
+        NetworkApiMixin,
+        PluginApiMixin,
+        SecretApiMixin,
+        ServiceApiMixin,
+        SwarmApiMixin,
+        VolumeApiMixin):
+    """
+    A low-level client for the Docker Engine API.
 
-    Client implementations should be implement their own API-caching strategies.
+    Example:
+
+        >>> import docker
+        >>> client = docker.APIClient(base_url='unix://var/run/docker.sock')
+        >>> client.version()
+        {u'ApiVersion': u'1.33',
+         u'Arch': u'amd64',
+         u'BuildTime': u'2017-11-19T18:46:37.000000000+00:00',
+         u'GitCommit': u'f4ffd2511c',
+         u'GoVersion': u'go1.9.2',
+         u'KernelVersion': u'4.14.3-1-ARCH',
+         u'MinAPIVersion': u'1.12',
+         u'Os': u'linux',
+         u'Version': u'17.10.0-ce'}
+
+    Args:
+        base_url (str): URL to the Docker server. For example,
+            ``unix:///var/run/docker.sock`` or ``tcp://127.0.0.1:1234``.
+        version (str): The version of the API to use. Set to ``auto`` to
+            automatically detect the server's version. Default: ``1.35``
+        timeout (int): Default timeout for API calls, in seconds.
+        tls (bool or :py:class:`~docker.tls.TLSConfig`): Enable TLS. Pass
+            ``True`` to enable it with default options, or pass a
+            :py:class:`~docker.tls.TLSConfig` object to use custom
+            configuration.
+        user_agent (str): Set a custom user agent for requests to the server.
+        credstore_env (dict): Override environment variables when calling the
+            credential store process.
+        use_ssh_client (bool): If set to `True`, an ssh connection is made
+            via shelling out to the ssh client. Ensure the ssh client is
+            installed and configured on the host.
+        max_pool_size (int): The maximum number of connections
+            to save in the pool.
     """
 
-    tenant: str = DEFAULT_TENANT
-    database: str = DEFAULT_DATABASE
+    __attrs__ = requests.Session.__attrs__ + ['_auth_configs',
+                                              '_general_configs',
+                                              '_version',
+                                              'base_url',
+                                              'timeout']
 
-    _server: ServerAPI
-    # An internal admin client for verifying that databases and tenants exist
-    _admin_client: AdminAPI
+    def __init__(self, base_url=None, version=None,
+                 timeout=DEFAULT_TIMEOUT_SECONDS, tls=False,
+                 user_agent=DEFAULT_USER_AGENT, num_pools=None,
+                 credstore_env=None, use_ssh_client=False,
+                 max_pool_size=DEFAULT_MAX_POOL_SIZE):
+        super().__init__()
 
-    # region Initialization
-    def __init__(
-        self,
-        tenant: str = DEFAULT_TENANT,
-        database: str = DEFAULT_DATABASE,
-        settings: Settings = Settings(),
-    ) -> None:
-        super().__init__(settings=settings)
-        self.tenant = tenant
-        self.database = database
-
-        # Get the root system component we want to interact with
-        self._server = self._system.instance(ServerAPI)
-
-        user_identity = self.get_user_identity()
-
-        maybe_tenant, maybe_database = maybe_set_tenant_and_database(
-            user_identity,
-            overwrite_singleton_tenant_database_access_from_auth=settings.chroma_overwrite_singleton_tenant_database_access_from_auth,
-            user_provided_tenant=tenant,
-            user_provided_database=database,
-        )
-        if maybe_tenant:
-            self.tenant = maybe_tenant
-        if maybe_database:
-            self.database = maybe_database
-
-        # Create an admin client for verifying that databases and tenants exist
-        self._admin_client = AdminClient.from_system(self._system)
-        self._validate_tenant_database(tenant=self.tenant, database=self.database)
-
-        self._submit_client_start_event()
-
-    @classmethod
-    @override
-    def from_system(
-        cls,
-        system: System,
-        tenant: str = DEFAULT_TENANT,
-        database: str = DEFAULT_DATABASE,
-    ) -> "Client":
-        SharedSystemClient._populate_data_from_system(system)
-        instance = cls(tenant=tenant, database=database, settings=system.settings)
-        return instance
-
-    # endregion
-
-    @override
-    def get_user_identity(self) -> UserIdentity:
-        try:
-            return self._server.get_user_identity()
-        except httpx.ConnectError:
-            raise ValueError(
-                "Could not connect to a Chroma server. Are you sure it is running?"
+        if tls and not base_url:
+            raise TLSParameterError(
+                'If using TLS, the base_url argument must be provided.'
             )
-        # Propagate ChromaErrors
-        except ChromaError as e:
-            raise e
+
+        self.base_url = base_url
+        self.timeout = timeout
+        self.headers['User-Agent'] = user_agent
+
+        self._general_configs = config.load_general_config()
+
+        proxy_config = self._general_configs.get('proxies', {})
+        try:
+            proxies = proxy_config[base_url]
+        except KeyError:
+            proxies = proxy_config.get('default', {})
+
+        self._proxy_configs = ProxyConfig.from_dict(proxies)
+
+        self._auth_configs = auth.load_config(
+            config_dict=self._general_configs, credstore_env=credstore_env,
+        )
+        self.credstore_env = credstore_env
+
+        base_url = utils.parse_host(
+            base_url, IS_WINDOWS_PLATFORM, tls=bool(tls)
+        )
+        # SSH has a different default for num_pools to all other adapters
+        num_pools = num_pools or DEFAULT_NUM_POOLS_SSH if \
+            base_url.startswith('ssh://') else DEFAULT_NUM_POOLS
+
+        if base_url.startswith('http+unix://'):
+            self._custom_adapter = UnixHTTPAdapter(
+                base_url, timeout, pool_connections=num_pools,
+                max_pool_size=max_pool_size
+            )
+            self.mount('http+docker://', self._custom_adapter)
+            self._unmount('http://', 'https://')
+            # host part of URL should be unused, but is resolved by requests
+            # module in proxy_bypass_macosx_sysconf()
+            self.base_url = 'http+docker://localhost'
+        elif base_url.startswith('npipe://'):
+            if not IS_WINDOWS_PLATFORM:
+                raise DockerException(
+                    'The npipe:// protocol is only supported on Windows'
+                )
+            try:
+                self._custom_adapter = NpipeHTTPAdapter(
+                    base_url, timeout, pool_connections=num_pools,
+                    max_pool_size=max_pool_size
+                )
+            except NameError as err:
+                raise DockerException(
+                    'Install pypiwin32 package to enable npipe:// support'
+                ) from err
+            self.mount('http+docker://', self._custom_adapter)
+            self.base_url = 'http+docker://localnpipe'
+        elif base_url.startswith('ssh://'):
+            try:
+                self._custom_adapter = SSHHTTPAdapter(
+                    base_url, timeout, pool_connections=num_pools,
+                    max_pool_size=max_pool_size, shell_out=use_ssh_client
+                )
+            except NameError as err:
+                raise DockerException(
+                    'Install paramiko package to enable ssh:// support'
+                ) from err
+            self.mount('http+docker://ssh', self._custom_adapter)
+            self._unmount('http://', 'https://')
+            self.base_url = 'http+docker://ssh'
+        else:
+            # Use SSLAdapter for the ability to specify SSL version
+            if isinstance(tls, TLSConfig):
+                tls.configure_client(self)
+            elif tls:
+                self._custom_adapter = requests.adapters.HTTPAdapter(
+                    pool_connections=num_pools)
+                self.mount('https://', self._custom_adapter)
+            self.base_url = base_url
+
+        # version detection needs to be after unix adapter mounting
+        if version is None or (isinstance(
+                                version,
+                                str
+                                ) and version.lower() == 'auto'):
+            self._version = self._retrieve_server_version()
+        else:
+            self._version = version
+        if not isinstance(self._version, str):
+            raise DockerException(
+                'Version parameter must be a string or None. '
+                f'Found {type(version).__name__}'
+            )
+        if utils.version_lt(self._version, MINIMUM_DOCKER_API_VERSION):
+            raise InvalidVersion(
+                f'API versions below {MINIMUM_DOCKER_API_VERSION} are '
+                f'no longer supported by this library.'
+            )
+
+    def _retrieve_server_version(self):
+        try:
+            return self.version(api_version=False)["ApiVersion"]
+        except KeyError as ke:
+            raise DockerException(
+                'Invalid response from docker daemon: key "ApiVersion"'
+                ' is missing.'
+            ) from ke
         except Exception as e:
-            raise ValueError(str(e))
+            raise DockerException(
+                f'Error while fetching server API version: {e}'
+            ) from e
 
-    # region BaseAPI Methods
-    # Note - we could do this in less verbose ways, but they break type checking
-    @override
-    def heartbeat(self) -> int:
-        return self._server.heartbeat()
+    def _set_request_timeout(self, kwargs):
+        """Prepare the kwargs for an HTTP request by inserting the timeout
+        parameter, if not already present."""
+        kwargs.setdefault('timeout', self.timeout)
+        return kwargs
 
-    @override
-    def list_collections(
-        self, limit: Optional[int] = None, offset: Optional[int] = None
-    ) -> Sequence[CollectionName]:
-        return [
-            CollectionName(model.name)
-            for model in self._server.list_collections(
-                limit, offset, tenant=self.tenant, database=self.database
-            )
-        ]
+    @update_headers
+    def _post(self, url, **kwargs):
+        return self.post(url, **self._set_request_timeout(kwargs))
 
-    @override
-    def count_collections(self) -> int:
-        return self._server.count_collections(
-            tenant=self.tenant, database=self.database
-        )
+    @update_headers
+    def _get(self, url, **kwargs):
+        return self.get(url, **self._set_request_timeout(kwargs))
 
-    @override
-    def create_collection(
-        self,
-        name: str,
-        configuration: Optional[CollectionConfiguration] = None,
-        metadata: Optional[CollectionMetadata] = None,
-        embedding_function: Optional[
-            EmbeddingFunction[Embeddable]
-        ] = ef.DefaultEmbeddingFunction(),  # type: ignore
-        data_loader: Optional[DataLoader[Loadable]] = None,
-        get_or_create: bool = False,
-    ) -> Collection:
-        model = self._server.create_collection(
-            name=name,
-            metadata=metadata,
-            tenant=self.tenant,
-            database=self.database,
-            get_or_create=get_or_create,
-            configuration=configuration,
-        )
-        return Collection(
-            client=self._server,
-            model=model,
-            embedding_function=embedding_function,
-            data_loader=data_loader,
-        )
+    @update_headers
+    def _put(self, url, **kwargs):
+        return self.put(url, **self._set_request_timeout(kwargs))
 
-    @override
-    def get_collection(
-        self,
-        name: str,
-        embedding_function: Optional[
-            EmbeddingFunction[Embeddable]
-        ] = ef.DefaultEmbeddingFunction(),  # type: ignore
-        data_loader: Optional[DataLoader[Loadable]] = None,
-    ) -> Collection:
-        model = self._server.get_collection(
-            name=name,
-            tenant=self.tenant,
-            database=self.database,
-        )
-        return Collection(
-            client=self._server,
-            model=model,
-            embedding_function=embedding_function,
-            data_loader=data_loader,
-        )
+    @update_headers
+    def _delete(self, url, **kwargs):
+        return self.delete(url, **self._set_request_timeout(kwargs))
 
-    @override
-    def get_or_create_collection(
-        self,
-        name: str,
-        configuration: Optional[CollectionConfiguration] = None,
-        metadata: Optional[CollectionMetadata] = None,
-        embedding_function: Optional[
-            EmbeddingFunction[Embeddable]
-        ] = ef.DefaultEmbeddingFunction(),  # type: ignore
-        data_loader: Optional[DataLoader[Loadable]] = None,
-    ) -> Collection:
-        model = self._server.get_or_create_collection(
-            name=name,
-            metadata=metadata,
-            tenant=self.tenant,
-            database=self.database,
-            configuration=configuration,
-        )
-        return Collection(
-            client=self._server,
-            model=model,
-            embedding_function=embedding_function,
-            data_loader=data_loader,
-        )
+    def _url(self, pathfmt, *args, **kwargs):
+        for arg in args:
+            if not isinstance(arg, str):
+                raise ValueError(
+                    f'Expected a string but found {arg} ({type(arg)}) instead'
+                )
 
-    @override
-    def _modify(
-        self,
-        id: UUID,
-        new_name: Optional[str] = None,
-        new_metadata: Optional[CollectionMetadata] = None,
-    ) -> None:
-        return self._server._modify(
-            id=id,
-            tenant=self.tenant,
-            database=self.database,
-            new_name=new_name,
-            new_metadata=new_metadata,
-        )
+        quote_f = partial(urllib.parse.quote, safe="/:")
+        args = map(quote_f, args)
 
-    @override
-    def delete_collection(
-        self,
-        name: str,
-    ) -> None:
-        return self._server.delete_collection(
-            name=name,
-            tenant=self.tenant,
-            database=self.database,
-        )
+        formatted_path = pathfmt.format(*args)
+        if kwargs.get('versioned_api', True):
+            return f'{self.base_url}/v{self._version}{formatted_path}'
+        else:
+            return f'{self.base_url}{formatted_path}'
 
-    #
-    # ITEM METHODS
-    #
-
-    @override
-    def _add(
-        self,
-        ids: IDs,
-        collection_id: UUID,
-        embeddings: Embeddings,
-        metadatas: Optional[Metadatas] = None,
-        documents: Optional[Documents] = None,
-        uris: Optional[URIs] = None,
-    ) -> bool:
-        return self._server._add(
-            ids=ids,
-            tenant=self.tenant,
-            database=self.database,
-            collection_id=collection_id,
-            embeddings=embeddings,
-            metadatas=metadatas,
-            documents=documents,
-            uris=uris,
-        )
-
-    @override
-    def _update(
-        self,
-        collection_id: UUID,
-        ids: IDs,
-        embeddings: Optional[Embeddings] = None,
-        metadatas: Optional[Metadatas] = None,
-        documents: Optional[Documents] = None,
-        uris: Optional[URIs] = None,
-    ) -> bool:
-        return self._server._update(
-            collection_id=collection_id,
-            tenant=self.tenant,
-            database=self.database,
-            ids=ids,
-            embeddings=embeddings,
-            metadatas=metadatas,
-            documents=documents,
-            uris=uris,
-        )
-
-    @override
-    def _upsert(
-        self,
-        collection_id: UUID,
-        ids: IDs,
-        embeddings: Embeddings,
-        metadatas: Optional[Metadatas] = None,
-        documents: Optional[Documents] = None,
-        uris: Optional[URIs] = None,
-    ) -> bool:
-        return self._server._upsert(
-            collection_id=collection_id,
-            tenant=self.tenant,
-            database=self.database,
-            ids=ids,
-            embeddings=embeddings,
-            metadatas=metadatas,
-            documents=documents,
-            uris=uris,
-        )
-
-    @override
-    def _count(self, collection_id: UUID) -> int:
-        return self._server._count(
-            collection_id=collection_id,
-            tenant=self.tenant,
-            database=self.database,
-        )
-
-    @override
-    def _peek(self, collection_id: UUID, n: int = 10) -> GetResult:
-        return self._server._peek(
-            collection_id=collection_id,
-            n=n,
-            tenant=self.tenant,
-            database=self.database,
-        )
-
-    @override
-    def _get(
-        self,
-        collection_id: UUID,
-        ids: Optional[IDs] = None,
-        where: Optional[Where] = None,
-        sort: Optional[str] = None,
-        limit: Optional[int] = None,
-        offset: Optional[int] = None,
-        page: Optional[int] = None,
-        page_size: Optional[int] = None,
-        where_document: Optional[WhereDocument] = None,
-        include: Include = ["embeddings", "metadatas", "documents"],  # type: ignore[list-item]
-    ) -> GetResult:
-        return self._server._get(
-            collection_id=collection_id,
-            tenant=self.tenant,
-            database=self.database,
-            ids=ids,
-            where=where,
-            sort=sort,
-            limit=limit,
-            offset=offset,
-            page=page,
-            page_size=page_size,
-            where_document=where_document,
-            include=include,
-        )
-
-    def _delete(
-        self,
-        collection_id: UUID,
-        ids: Optional[IDs],
-        where: Optional[Where] = None,
-        where_document: Optional[WhereDocument] = None,
-    ) -> None:
-        self._server._delete(
-            collection_id=collection_id,
-            tenant=self.tenant,
-            database=self.database,
-            ids=ids,
-            where=where,
-            where_document=where_document,
-        )
-
-    @override
-    def _query(
-        self,
-        collection_id: UUID,
-        query_embeddings: Embeddings,
-        n_results: int = 10,
-        where: Optional[Where] = None,
-        where_document: Optional[WhereDocument] = None,
-        include: Include = ["embeddings", "metadatas", "documents", "distances"],  # type: ignore[list-item]
-    ) -> QueryResult:
-        return self._server._query(
-            collection_id=collection_id,
-            tenant=self.tenant,
-            database=self.database,
-            query_embeddings=query_embeddings,
-            n_results=n_results,
-            where=where,
-            where_document=where_document,
-            include=include,
-        )
-
-    @override
-    def reset(self) -> bool:
-        return self._server.reset()
-
-    @override
-    def get_version(self) -> str:
-        return self._server.get_version()
-
-    @override
-    def get_settings(self) -> Settings:
-        return self._server.get_settings()
-
-    @override
-    def get_max_batch_size(self) -> int:
-        return self._server.get_max_batch_size()
-
-    # endregion
-
-    # region ClientAPI Methods
-
-    @override
-    def set_tenant(self, tenant: str, database: str = DEFAULT_DATABASE) -> None:
-        self._validate_tenant_database(tenant=tenant, database=database)
-        self.tenant = tenant
-        self.database = database
-
-    @override
-    def set_database(self, database: str) -> None:
-        self._validate_tenant_database(tenant=self.tenant, database=database)
-        self.database = database
-
-    def _validate_tenant_database(self, tenant: str, database: str) -> None:
+    def _raise_for_status(self, response):
+        """Raises stored :class:`APIError`, if one occurred."""
         try:
-            self._admin_client.get_tenant(name=tenant)
-        except httpx.ConnectError:
-            raise ValueError(
-                "Could not connect to a Chroma server. Are you sure it is running?"
-            )
-        # Propagate ChromaErrors
-        except ChromaError as e:
-            raise e
-        except Exception:
-            raise ValueError(
-                f"Could not connect to tenant {tenant}. Are you sure it exists?"
-            )
+            response.raise_for_status()
+        except requests.exceptions.HTTPError as e:
+            raise create_api_error_from_http_exception(e) from e
 
+    def _result(self, response, json=False, binary=False):
+        assert not (json and binary)
+        self._raise_for_status(response)
+
+        if json:
+            return response.json()
+        if binary:
+            return response.content
+        return response.text
+
+    def _post_json(self, url, data, **kwargs):
+        # Go <1.1 can't unserialize null to a string
+        # so we do this disgusting thing here.
+        data2 = {}
+        if data is not None and isinstance(data, dict):
+            for k, v in iter(data.items()):
+                if v is not None:
+                    data2[k] = v
+        elif data is not None:
+            data2 = data
+
+        if 'headers' not in kwargs:
+            kwargs['headers'] = {}
+        kwargs['headers']['Content-Type'] = 'application/json'
+        return self._post(url, data=json.dumps(data2), **kwargs)
+
+    def _attach_params(self, override=None):
+        return override or {
+            'stdout': 1,
+            'stderr': 1,
+            'stream': 1
+        }
+
+    @check_resource('container')
+    def _attach_websocket(self, container, params=None):
+        url = self._url("/containers/{0}/attach/ws", container)
+        req = requests.Request("POST", url, params=self._attach_params(params))
+        full_url = req.prepare().url
+        full_url = full_url.replace("http://", "ws://", 1)
+        full_url = full_url.replace("https://", "wss://", 1)
+        return self._create_websocket_connection(full_url)
+
+    def _create_websocket_connection(self, url):
         try:
-            self._admin_client.get_database(name=database, tenant=tenant)
-        except httpx.ConnectError:
-            raise ValueError(
-                "Could not connect to a Chroma server. Are you sure it is running?"
+            import websocket
+            return websocket.create_connection(url)
+        except ImportError as ie:
+            raise DockerException(
+                'The `websocket-client` library is required '
+                'for using websocket connections. '
+                'You can install the `docker` library '
+                'with the [websocket] extra to install it.'
+            ) from ie
+
+    def _get_raw_response_socket(self, response):
+        self._raise_for_status(response)
+        if self.base_url == "http+docker://localnpipe":
+            sock = response.raw._fp.fp.raw.sock
+        elif self.base_url.startswith('http+docker://ssh'):
+            sock = response.raw._fp.fp.channel
+        else:
+            sock = response.raw._fp.fp.raw
+            if self.base_url.startswith("https://"):
+                sock = sock._sock
+        try:
+            # Keep a reference to the response to stop it being garbage
+            # collected. If the response is garbage collected, it will
+            # close TLS sockets.
+            sock._response = response
+        except AttributeError:
+            # UNIX sockets can't have attributes set on them, but that's
+            # fine because we won't be doing TLS over them
+            pass
+
+        return sock
+
+    def _stream_helper(self, response, decode=False):
+        """Generator for data coming from a chunked-encoded HTTP response."""
+
+        if response.raw._fp.chunked:
+            if decode:
+                yield from json_stream(self._stream_helper(response, False))
+            else:
+                reader = response.raw
+                while not reader.closed:
+                    # this read call will block until we get a chunk
+                    data = reader.read(1)
+                    if not data:
+                        break
+                    if reader._fp.chunk_left:
+                        data += reader.read(reader._fp.chunk_left)
+                    yield data
+        else:
+            # Response isn't chunked, meaning we probably
+            # encountered an error immediately
+            yield self._result(response, json=decode)
+
+    def _multiplexed_buffer_helper(self, response):
+        """A generator of multiplexed data blocks read from a buffered
+        response."""
+        buf = self._result(response, binary=True)
+        buf_length = len(buf)
+        walker = 0
+        while True:
+            if buf_length - walker < STREAM_HEADER_SIZE_BYTES:
+                break
+            header = buf[walker:walker + STREAM_HEADER_SIZE_BYTES]
+            _, length = struct.unpack_from('>BxxxL', header)
+            start = walker + STREAM_HEADER_SIZE_BYTES
+            end = start + length
+            walker = end
+            yield buf[start:end]
+
+    def _multiplexed_response_stream_helper(self, response):
+        """A generator of multiplexed data blocks coming from a response
+        stream."""
+
+        # Disable timeout on the underlying socket to prevent
+        # Read timed out(s) for long running processes
+        socket = self._get_raw_response_socket(response)
+        self._disable_socket_timeout(socket)
+
+        while True:
+            header = response.raw.read(STREAM_HEADER_SIZE_BYTES)
+            if not header:
+                break
+            _, length = struct.unpack('>BxxxL', header)
+            if not length:
+                continue
+            data = response.raw.read(length)
+            if not data:
+                break
+            yield data
+
+    def _stream_raw_result(self, response, chunk_size=1, decode=True):
+        ''' Stream result for TTY-enabled container and raw binary data'''
+        self._raise_for_status(response)
+
+        # Disable timeout on the underlying socket to prevent
+        # Read timed out(s) for long running processes
+        socket = self._get_raw_response_socket(response)
+        self._disable_socket_timeout(socket)
+
+        yield from response.iter_content(chunk_size, decode)
+
+    def _read_from_socket(self, response, stream, tty=True, demux=False):
+        """Consume all data from the socket, close the response and return the
+        data. If stream=True, then a generator is returned instead and the
+        caller is responsible for closing the response.
+        """
+        socket = self._get_raw_response_socket(response)
+
+        gen = frames_iter(socket, tty)
+
+        if demux:
+            # The generator will output tuples (stdout, stderr)
+            gen = (demux_adaptor(*frame) for frame in gen)
+        else:
+            # The generator will output strings
+            gen = (data for (_, data) in gen)
+
+        if stream:
+            return gen
+        else:
+            try:
+                # Wait for all frames, concatenate them, and return the result
+                return consume_socket_output(gen, demux=demux)
+            finally:
+                response.close()
+
+    def _disable_socket_timeout(self, socket):
+        """ Depending on the combination of python version and whether we're
+        connecting over http or https, we might need to access _sock, which
+        may or may not exist; or we may need to just settimeout on socket
+        itself, which also may or may not have settimeout on it. To avoid
+        missing the correct one, we try both.
+
+        We also do not want to set the timeout if it is already disabled, as
+        you run the risk of changing a socket that was non-blocking to
+        blocking, for example when using gevent.
+        """
+        sockets = [socket, getattr(socket, '_sock', None)]
+
+        for s in sockets:
+            if not hasattr(s, 'settimeout'):
+                continue
+
+            timeout = -1
+
+            if hasattr(s, 'gettimeout'):
+                timeout = s.gettimeout()
+
+            # Don't change the timeout if it is already disabled.
+            if timeout is None or timeout == 0.0:
+                continue
+
+            s.settimeout(None)
+
+    @check_resource('container')
+    def _check_is_tty(self, container):
+        cont = self.inspect_container(container)
+        return cont['Config']['Tty']
+
+    def _get_result(self, container, stream, res):
+        return self._get_result_tty(stream, res, self._check_is_tty(container))
+
+    def _get_result_tty(self, stream, res, is_tty):
+        # We should also use raw streaming (without keep-alives)
+        # if we're dealing with a tty-enabled container.
+        if is_tty:
+            return self._stream_raw_result(res) if stream else \
+                self._result(res, binary=True)
+
+        self._raise_for_status(res)
+        sep = b''
+        if stream:
+            return self._multiplexed_response_stream_helper(res)
+        else:
+            return sep.join(
+                list(self._multiplexed_buffer_helper(res))
             )
 
-    # endregion
+    def _unmount(self, *args):
+        for proto in args:
+            self.adapters.pop(proto)
 
+    def get_adapter(self, url):
+        try:
+            return super().get_adapter(url)
+        except requests.exceptions.InvalidSchema as e:
+            if self._custom_adapter:
+                return self._custom_adapter
+            else:
+                raise e
 
-class AdminClient(SharedSystemClient, AdminAPI):
-    _server: ServerAPI
+    @property
+    def api_version(self):
+        return self._version
 
-    def __init__(self, settings: Settings = Settings()) -> None:
-        super().__init__(settings)
-        self._server = self._system.instance(ServerAPI)
+    def reload_config(self, dockercfg_path=None):
+        """
+        Force a reload of the auth configuration
 
-    @override
-    def create_database(self, name: str, tenant: str = DEFAULT_TENANT) -> None:
-        return self._server.create_database(name=name, tenant=tenant)
+        Args:
+            dockercfg_path (str): Use a custom path for the Docker config file
+                (default ``$HOME/.docker/config.json`` if present,
+                otherwise ``$HOME/.dockercfg``)
 
-    @override
-    def get_database(self, name: str, tenant: str = DEFAULT_TENANT) -> Database:
-        return self._server.get_database(name=name, tenant=tenant)
-
-    @override
-    def delete_database(self, name: str, tenant: str = DEFAULT_TENANT) -> None:
-        return self._server.delete_database(name=name, tenant=tenant)
-
-    @override
-    def list_databases(
-        self,
-        limit: Optional[int] = None,
-        offset: Optional[int] = None,
-        tenant: str = DEFAULT_TENANT,
-    ) -> Sequence[Database]:
-        return self._server.list_databases(limit, offset, tenant=tenant)
-
-    @override
-    def create_tenant(self, name: str) -> None:
-        return self._server.create_tenant(name=name)
-
-    @override
-    def get_tenant(self, name: str) -> Tenant:
-        return self._server.get_tenant(name=name)
-
-    @classmethod
-    @override
-    def from_system(
-        cls,
-        system: System,
-    ) -> "AdminClient":
-        SharedSystemClient._populate_data_from_system(system)
-        instance = cls(settings=system.settings)
-        return instance
+        Returns:
+            None
+        """
+        self._auth_configs = auth.load_config(
+            dockercfg_path, credstore_env=self.credstore_env
+        )
