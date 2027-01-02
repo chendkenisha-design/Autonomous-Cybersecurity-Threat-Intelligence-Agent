@@ -1,0 +1,7 @@
+# Master requirements file (modules appended incrementally)
+-r requirements-core.txt
+-r requirements-ml.txt
+-r requirements-rag.txt
+-r requirements-agents.txt
+-r requirements-api.txt
+-r requirements-ops.txt

@@ -1,0 +1,285 @@
+{
+  "random_forest": {
+    "accuracy": 0.998933,
+    "precision_macro": 0.964193,
+    "recall_macro": 0.957504,
+    "f1_macro": 0.960103,
+    "precision_weighted": 0.998951,
+    "recall_weighted": 0.998933,
+    "f1_weighted": 0.998938,
+    "false_positive_rate": 0.000842,
+    "detection_rate_tpr": 0.998223,
+    "tp": 5056,
+    "tn": 24914,
+    "fp": 21,
+    "fn": 9,
+    "roc_auc": 0.999978,
+    "confusion_matrix": [
+      [
+        24914,
+        6,
+        0,
+        0,
+        9,
+        6,
+        0
+      ],
+      [
+        4,
+        19,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        109,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1523,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        2303,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        2,
+        1078,
+        0
+      ],
+      [
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        22
+      ]
+    ],
+    "class_names": [
+      "BENIGN",
+      "Bot",
+      "BruteForce",
+      "DDoS",
+      "DoS",
+      "PortScan",
+      "WebAttack"
+    ]
+  },
+  "xgboost": {
+    "accuracy": 0.998967,
+    "precision_macro": 0.949848,
+    "recall_macro": 0.981394,
+    "f1_macro": 0.96361,
+    "precision_weighted": 0.999039,
+    "recall_weighted": 0.998967,
+    "f1_weighted": 0.998991,
+    "false_positive_rate": 0.001003,
+    "detection_rate_tpr": 0.999408,
+    "tp": 5062,
+    "tn": 24910,
+    "fp": 25,
+    "fn": 3,
+    "roc_auc": 0.999982,
+    "confusion_matrix": [
+      [
+        24910,
+        9,
+        0,
+        1,
+        9,
+        6,
+        0
+      ],
+      [
+        2,
+        21,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        109,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1523,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        2304,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        2,
+        1078,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        24
+      ]
+    ],
+    "class_names": [
+      "BENIGN",
+      "Bot",
+      "BruteForce",
+      "DDoS",
+      "DoS",
+      "PortScan",
+      "WebAttack"
+    ]
+  },
+  "ensemble": {
+    "accuracy": 0.999067,
+    "precision_macro": 0.955686,
+    "recall_macro": 0.981467,
+    "f1_macro": 0.966507,
+    "precision_weighted": 0.999139,
+    "recall_weighted": 0.999067,
+    "f1_weighted": 0.999091,
+    "false_positive_rate": 0.000922,
+    "detection_rate_tpr": 0.999408,
+    "tp": 5062,
+    "tn": 24912,
+    "fp": 23,
+    "fn": 3,
+    "roc_auc": 0.999979,
+    "confusion_matrix": [
+      [
+        24912,
+        9,
+        0,
+        1,
+        7,
+        6,
+        0
+      ],
+      [
+        2,
+        21,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        109,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1523,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        2305,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        2,
+        1078,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        24
+      ]
+    ],
+    "class_names": [
+      "BENIGN",
+      "Bot",
+      "BruteForce",
+      "DDoS",
+      "DoS",
+      "PortScan",
+      "WebAttack"
+    ]
+  },
+  "isolation_forest": {
+    "accuracy": 0.8593,
+    "precision": 0.627339,
+    "recall": 0.410464,
+    "f1": 0.496241,
+    "false_positive_rate": 0.049529,
+    "detection_rate_tpr": 0.410464,
+    "tp": 2079,
+    "tn": 23700,
+    "fp": 1235,
+    "fn": 2986,
+    "roc_auc": 0.811653
+  }
+}

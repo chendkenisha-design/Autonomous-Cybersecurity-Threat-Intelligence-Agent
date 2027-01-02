@@ -1,0 +1,8 @@
+# Module 4: Multi-Agent Orchestration (LangGraph, LangChain, Gemini/Ollama, LangSmith)
+# Install with: pip install -r backend/requirements-agents.txt
+
+langgraph>=0.2.35,<1.0
+langchain-core>=0.3.15,<1.0
+langchain-google-genai>=2.0,<3.0
+langchain-ollama>=0.2,<1.0
+langsmith>=0.1.125,<1.0

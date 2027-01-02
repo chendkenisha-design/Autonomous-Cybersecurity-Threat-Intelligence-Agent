@@ -1,0 +1,5 @@
+# Module 7: RAGAS Evaluation & Datasets
+# Install with: pip install -r backend/requirements-ops.txt
+
+ragas>=0.2,<1.0
+datasets>=2.20,<4.0

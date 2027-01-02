@@ -1,0 +1,159 @@
+{
+  "random_forest": {
+    "accuracy": 1.0,
+    "precision_macro": 1.0,
+    "recall_macro": 1.0,
+    "f1_macro": 1.0,
+    "precision_weighted": 1.0,
+    "recall_weighted": 1.0,
+    "f1_weighted": 1.0,
+    "false_positive_rate": 0.0,
+    "detection_rate_tpr": 1.0,
+    "tp": 20,
+    "tn": 7,
+    "fp": 0,
+    "fn": 0,
+    "roc_auc": 1.0,
+    "confusion_matrix": [
+      [
+        7,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        7,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        7,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        6
+      ]
+    ],
+    "class_names": [
+      "BENIGN",
+      "DDoS",
+      "PortScan",
+      "WebAttack"
+    ]
+  },
+  "xgboost": {
+    "accuracy": 1.0,
+    "precision_macro": 1.0,
+    "recall_macro": 1.0,
+    "f1_macro": 1.0,
+    "precision_weighted": 1.0,
+    "recall_weighted": 1.0,
+    "f1_weighted": 1.0,
+    "false_positive_rate": 0.0,
+    "detection_rate_tpr": 1.0,
+    "tp": 20,
+    "tn": 7,
+    "fp": 0,
+    "fn": 0,
+    "roc_auc": 1.0,
+    "confusion_matrix": [
+      [
+        7,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        7,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        7,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        6
+      ]
+    ],
+    "class_names": [
+      "BENIGN",
+      "DDoS",
+      "PortScan",
+      "WebAttack"
+    ]
+  },
+  "ensemble": {
+    "accuracy": 1.0,
+    "precision_macro": 1.0,
+    "recall_macro": 1.0,
+    "f1_macro": 1.0,
+    "precision_weighted": 1.0,
+    "recall_weighted": 1.0,
+    "f1_weighted": 1.0,
+    "false_positive_rate": 0.0,
+    "detection_rate_tpr": 1.0,
+    "tp": 20,
+    "tn": 7,
+    "fp": 0,
+    "fn": 0,
+    "roc_auc": 1.0,
+    "confusion_matrix": [
+      [
+        7,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        7,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        7,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        6
+      ]
+    ],
+    "class_names": [
+      "BENIGN",
+      "DDoS",
+      "PortScan",
+      "WebAttack"
+    ]
+  },
+  "isolation_forest": {
+    "accuracy": 0.925926,
+    "precision": 0.909091,
+    "recall": 1.0,
+    "f1": 0.952381,
+    "false_positive_rate": 0.285714,
+    "detection_rate_tpr": 1.0,
+    "tp": 20,
+    "tn": 5,
+    "fp": 2,
+    "fn": 0,
+    "roc_auc": 0.857143
+  }
+}
