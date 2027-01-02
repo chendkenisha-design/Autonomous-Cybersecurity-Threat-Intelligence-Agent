@@ -1,2 +1,48 @@
-# Automatically created by ruff.
-*
+# Environment & secrets (NEVER commit real keys)
+.env
+.env.local
+*.pem
+*.key
+
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Data & ML artifacts (raw files ignored; DVC pointer files tracked in Git)
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/.gitignore
+!data/raw/*.dvc
+data/processed/*
+!data/processed/.gitkeep
+!data/processed/.gitignore
+!data/processed/*.dvc
+artifacts/models/*
+!artifacts/models/.gitkeep
+!artifacts/models/*.dvc
+artifacts/chromadb/*
+!artifacts/chromadb/.gitkeep
+artifacts/reports/*
+!artifacts/reports/.gitkeep
+
+# Local databases & tracking stores
+*.db
+*.sqlite
+*.sqlite3
+mlruns/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

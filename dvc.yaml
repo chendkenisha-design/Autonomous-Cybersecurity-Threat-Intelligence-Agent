@@ -1,0 +1,15 @@
+# Reproducible DVC pipeline for CIC-IDS2017 training & evaluation.
+# Initialize once with: dvc init && dvc add data/raw/cicids2017
+# Run pipeline with:    dvc repro
+
+stages:
+  train_cicids2017:
+    cmd: python -m app.ml.train --data-dir ../data/raw/cicids2017 --mode multiclass --max-rows 200000 --n-estimators 200
+    wdir: backend
+    deps:
+      - ../data/raw/cicids2017
+      - app/ml/preprocessing.py
+      - app/ml/evaluate.py
+      - app/ml/train.py
+    outs:
+      - ../artifacts/models/latest.json

@@ -1,0 +1,55 @@
+{
+  "title": "Autonomous SOC API & Observability",
+  "uid": "autonomous-soc-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP Requests / sec by Path",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum(rate(soc_http_requests_total[1m])) by (path)",
+          "legendFormat": "{{path}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "API p95 Latency (seconds)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(soc_http_request_duration_seconds_bucket[5m])) by (le, path))",
+          "legendFormat": "p95 {{path}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Total API Requests Served",
+      "gridPos": { "h": 5, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(soc_http_requests_total)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "HTTP 4xx/5xx Responses",
+      "gridPos": { "h": 5, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(soc_http_requests_total{status=~\"4..|5..\"}) or vector(0)"
+        }
+      ]
+    }
+  ]
+}
