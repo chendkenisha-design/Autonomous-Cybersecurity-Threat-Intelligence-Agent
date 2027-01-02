@@ -1,0 +1,72 @@
+[
+  {
+    "id": "eval-01",
+    "question": "Which MITRE ATT&CK technique covers Network Denial of Service (DDoS) attacks and what indicators appear in network flows?",
+    "expected_source": "MITRE ATT&CK",
+    "expected_keywords": ["T1498", "rate limiting", "SYN"],
+    "ground_truth": "MITRE ATT&CK T1498 (Network Denial of Service) covers DoS/DDoS attacks using indicators like extreme forward packet rates, short inter-arrival times, asymmetric ratios, and SYN floods. Mitigations include traffic filtering (M1037), rate limiting, and SYN cookies."
+  },
+  {
+    "id": "eval-02",
+    "question": "What MITRE technique describes PortScan activity and how can defenders mitigate it?",
+    "expected_source": "MITRE ATT&CK",
+    "expected_keywords": ["T1046", "segmentation"],
+    "ground_truth": "T1046 (Network Service Discovery) describes port scanning with short flow durations, 1 to 3 forward packets, and SYN followed by RST flags across destination ports. Mitigations include network segmentation (M1030) and disabling unnecessary services (M1042)."
+  },
+  {
+    "id": "eval-03",
+    "question": "Which MITRE ATT&CK technique maps to SSH-Patator and FTP-Patator brute force attacks?",
+    "expected_source": "MITRE ATT&CK",
+    "expected_keywords": ["T1110", "MFA", "lockout"],
+    "ground_truth": "T1110 (Brute Force) covers SSH-Patator and FTP-Patator. Mitigations include enforcing Multi-Factor Authentication (M1032), account lockout policies (M1036), strong passwords (M1027), and IP throttling."
+  },
+  {
+    "id": "eval-04",
+    "question": "What are the six core functions of the NIST Cybersecurity Framework 2.0?",
+    "expected_source": "NIST",
+    "expected_keywords": ["Govern", "Identify", "Protect", "Detect", "Respond", "Recover"],
+    "ground_truth": "The six core functions of NIST CSF 2.0 are Govern (GV), Identify (ID), Protect (PR), Detect (DE), Respond (RS), and Recover (RC)."
+  },
+  {
+    "id": "eval-05",
+    "question": "What are the four lifecycle phases of NIST SP 800-61 incident response?",
+    "expected_source": "NIST",
+    "expected_keywords": ["Preparation", "Detection", "Containment", "Post-Incident"],
+    "ground_truth": "The four phases are Preparation, Detection and Analysis, Containment/Eradication/Recovery, and Post-Incident Activity."
+  },
+  {
+    "id": "eval-06",
+    "question": "How does CISA recommend remediating the Heartbleed vulnerability CVE-2014-0160?",
+    "expected_source": "CISA",
+    "expected_keywords": ["CVE-2014-0160", "OpenSSL", "certificates"],
+    "ground_truth": "CISA recommends upgrading OpenSSL to patched releases, revoking and reissuing TLS private keys and certificates, and invalidating existing session tokens."
+  },
+  {
+    "id": "eval-07",
+    "question": "Which simulated SOC actions are recommended for a Botnet C2 beaconing alert?",
+    "expected_source": "SOC IR Playbook",
+    "expected_keywords": ["isolate_host_lab", "dns_sinkhole_domain_lab"],
+    "ground_truth": "Recommended simulated actions for Bot / C2 beaconing (T1071) are isolate_host_lab, dns_sinkhole_domain_lab, and notify_soc_lead."
+  },
+  {
+    "id": "eval-08",
+    "question": "Why should automated SOC systems wait for human approval before isolating critical infrastructure?",
+    "expected_source": "NIST",
+    "expected_keywords": ["approval", "denial of service"],
+    "ground_truth": "NIST guidance states automated systems should recommend actions and await authorized human approval before isolating critical infrastructure or blocking subnets to avoid self-inflicted denial of service."
+  },
+  {
+    "id": "eval-09",
+    "question": "How are SQL Injection and XSS web attacks classified in MITRE ATT&CK?",
+    "expected_source": "MITRE ATT&CK",
+    "expected_keywords": ["T1190", "WAF", "parameterized"],
+    "ground_truth": "They map to T1190 (Exploit Public-Facing Application) and are mitigated via patching (M1051), WAF rules, input sanitization, parameterized SQL queries, and least privilege (M1026)."
+  },
+  {
+    "id": "eval-10",
+    "question": "What CISA guidance helps defend against DoS and DDoS attacks?",
+    "expected_source": "CISA",
+    "expected_keywords": ["scrubbing", "rate limiting", "SYN"],
+    "ground_truth": "CISA recommends coordinating with ISP/upstream scrubbing providers, deploying perimeter rate limiting and SYN flood protections, monitoring bandwidth baselines, and documenting offending source IPs."
+  }
+]

@@ -1,36 +1,17 @@
-FROM python:3.11-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
-
+# Stage 1: Build React + Vite + Tailwind production bundle
+FROM node:20-alpine AS builder
 WORKDIR /app
 
-# Install system build dependencies cleanly
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm ci || npm install
 
-# Install Python dependencies
-COPY backend/requirements*.txt ./backend/
-RUN pip install --upgrade pip && pip install -r backend/requirements.txt
+COPY frontend/ ./
+RUN npm run build
 
-# Copy backend application & shared runtime folders
-COPY backend ./backend
-COPY scripts ./scripts
-COPY data/knowledge_base ./data/knowledge_base
-COPY data/eval ./data/eval
-COPY artifacts ./artifacts
+# Stage 2: Serve static assets with Nginx + API reverse proxy
+FROM nginx:1.27-alpine
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/dist /usr/share/nginx/html
 
-# Create non-root user for security
-RUN useradd -m -u 10001 socuser && chown -R socuser:socuser /app
-USER socuser
-
-WORKDIR /app/backend
-EXPOSE 8000
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
