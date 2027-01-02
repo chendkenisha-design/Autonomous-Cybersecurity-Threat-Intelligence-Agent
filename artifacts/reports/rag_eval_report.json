@@ -1,0 +1,158 @@
+{
+  "evaluated_at": "2026-12-29T15:45:34.027971+00:00",
+  "dataset_path": "C:\\Users\\Nisha\\OneDrive\\Documents\\Full Stack Engineer\\autonomous-soc-agent\\data\\eval\\rag_eval_dataset.json",
+  "total_questions": 10,
+  "top_k": 4,
+  "retrieval_metrics": {
+    "source_hit_rate": 1.0,
+    "avg_keyword_recall": 0.975,
+    "citation_validity_rate": 1.0
+  },
+  "ragas": {
+    "status": "skipped",
+    "reason": "Skipped by --skip-ragas flag.",
+    "metrics": {}
+  },
+  "details": [
+    {
+      "id": "eval-01",
+      "question": "Which MITRE ATT&CK technique covers Network Denial of Service (DDoS) attacks and what indicators appear in network flows?",
+      "expected_source": "MITRE ATT&CK",
+      "retrieved_sources": [
+        "MITRE ATT&CK",
+        "MITRE ATT&CK",
+        "CISA",
+        "MITRE ATT&CK"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-02",
+      "question": "What MITRE technique describes PortScan activity and how can defenders mitigate it?",
+      "expected_source": "MITRE ATT&CK",
+      "retrieved_sources": [
+        "MITRE ATT&CK",
+        "SOC IR Playbook",
+        "MITRE ATT&CK",
+        "MITRE ATT&CK"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-03",
+      "question": "Which MITRE ATT&CK technique maps to SSH-Patator and FTP-Patator brute force attacks?",
+      "expected_source": "MITRE ATT&CK",
+      "retrieved_sources": [
+        "MITRE ATT&CK",
+        "MITRE ATT&CK",
+        "CISA",
+        "MITRE ATT&CK"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-04",
+      "question": "What are the six core functions of the NIST Cybersecurity Framework 2.0?",
+      "expected_source": "NIST",
+      "retrieved_sources": [
+        "NIST",
+        "NIST",
+        "MITRE ATT&CK",
+        "CISA"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-05",
+      "question": "What are the four lifecycle phases of NIST SP 800-61 incident response?",
+      "expected_source": "NIST",
+      "retrieved_sources": [
+        "NIST",
+        "NIST",
+        "SOC IR Playbook",
+        "CISA"
+      ],
+      "source_hit": true,
+      "keyword_recall": 0.75,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-06",
+      "question": "How does CISA recommend remediating the Heartbleed vulnerability CVE-2014-0160?",
+      "expected_source": "CISA",
+      "retrieved_sources": [
+        "CISA",
+        "SOC IR Playbook",
+        "CISA",
+        "MITRE ATT&CK"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-07",
+      "question": "Which simulated SOC actions are recommended for a Botnet C2 beaconing alert?",
+      "expected_source": "SOC IR Playbook",
+      "retrieved_sources": [
+        "SOC IR Playbook",
+        "MITRE ATT&CK",
+        "SOC IR Playbook",
+        "NIST"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-08",
+      "question": "Why should automated SOC systems wait for human approval before isolating critical infrastructure?",
+      "expected_source": "NIST",
+      "retrieved_sources": [
+        "NIST",
+        "NIST",
+        "SOC IR Playbook",
+        "NIST"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-09",
+      "question": "How are SQL Injection and XSS web attacks classified in MITRE ATT&CK?",
+      "expected_source": "MITRE ATT&CK",
+      "retrieved_sources": [
+        "SOC IR Playbook",
+        "MITRE ATT&CK",
+        "MITRE ATT&CK",
+        "CISA"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    },
+    {
+      "id": "eval-10",
+      "question": "What CISA guidance helps defend against DoS and DDoS attacks?",
+      "expected_source": "CISA",
+      "retrieved_sources": [
+        "CISA",
+        "MITRE ATT&CK",
+        "CISA",
+        "MITRE ATT&CK"
+      ],
+      "source_hit": true,
+      "keyword_recall": 1.0,
+      "all_citations_valid": true
+    }
+  ]
+}

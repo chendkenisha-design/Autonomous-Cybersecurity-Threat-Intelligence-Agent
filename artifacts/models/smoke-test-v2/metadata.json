@@ -1,0 +1,247 @@
+{
+  "version_tag": "smoke-test-v2",
+  "mode": "multiclass",
+  "dataset_version": "cicids2017-v1",
+  "created_at": "2026-12-31T09:34:38.250169+00:00",
+  "mlflow_run_id": "d026863d87fe46ed938918637f77f8e0",
+  "class_names": [
+    "BENIGN",
+    "BruteForce",
+    "DDoS",
+    "PortScan"
+  ],
+  "feature_columns": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Max",
+    "Fwd Packet Length Min",
+    "Fwd Packet Length Mean",
+    "Bwd Packet Length Max",
+    "Bwd Packet Length Mean",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Fwd PSH Flags",
+    "FIN Flag Count",
+    "SYN Flag Count",
+    "RST Flag Count",
+    "PSH Flag Count",
+    "ACK Flag Count",
+    "Average Packet Size",
+    "Init_Win_bytes_forward",
+    "Init_Win_bytes_backward",
+    "Active Mean",
+    "Idle Mean",
+    "Fwd_Bytes_Per_Packet",
+    "Fwd_Bwd_Packet_Ratio",
+    "Fwd_Length_Share",
+    "Total_Packets_Per_Sec_Safe",
+    "SYN_ACK_Ratio"
+  ],
+  "feature_importances": {
+    "Destination Port": 0.088644,
+    "Flow Duration": 0.075855,
+    "Total Fwd Packets": 0.086345,
+    "Total Backward Packets": 0.066107,
+    "Total Length of Fwd Packets": 0.119513,
+    "Total Length of Bwd Packets": 0.0627,
+    "Fwd Packet Length Max": 0.004685,
+    "Fwd Packet Length Min": 0.007336,
+    "Fwd Packet Length Mean": 0.006802,
+    "Bwd Packet Length Max": 0.092341,
+    "Bwd Packet Length Mean": 0.001573,
+    "Flow Bytes/s": 0.016164,
+    "Flow Packets/s": 0.041458,
+    "Flow IAT Mean": 0.076513,
+    "Flow IAT Std": 0.09317,
+    "Fwd PSH Flags": 0.0,
+    "FIN Flag Count": 0.0,
+    "SYN Flag Count": 0.001067,
+    "RST Flag Count": 0.0,
+    "PSH Flag Count": 0.0,
+    "ACK Flag Count": 0.0,
+    "Average Packet Size": 0.015394,
+    "Init_Win_bytes_forward": 0.008233,
+    "Init_Win_bytes_backward": 0.0,
+    "Active Mean": 0.02492,
+    "Idle Mean": 0.024368,
+    "Fwd_Bytes_Per_Packet": 0.016225,
+    "Fwd_Bwd_Packet_Ratio": 0.021333,
+    "Fwd_Length_Share": 0.018175,
+    "Total_Packets_Per_Sec_Safe": 0.026527,
+    "SYN_ACK_Ratio": 0.004553
+  },
+  "if_calibration": {
+    "p_low": -0.020997398577372043,
+    "p_high": 0.11846846094319703
+  },
+  "split_sizes": {
+    "train": 35,
+    "val": 7,
+    "test": 8
+  },
+  "test_metrics": {
+    "random_forest": {
+      "accuracy": 1.0,
+      "precision_macro": 1.0,
+      "recall_macro": 1.0,
+      "f1_macro": 1.0,
+      "precision_weighted": 1.0,
+      "recall_weighted": 1.0,
+      "f1_weighted": 1.0,
+      "false_positive_rate": 0.0,
+      "detection_rate_tpr": 1.0,
+      "tp": 6,
+      "tn": 2,
+      "fp": 0,
+      "fn": 0,
+      "roc_auc": 1.0,
+      "confusion_matrix": [
+        [
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          2
+        ]
+      ],
+      "class_names": [
+        "BENIGN",
+        "BruteForce",
+        "DDoS",
+        "PortScan"
+      ]
+    },
+    "xgboost": {
+      "accuracy": 1.0,
+      "precision_macro": 1.0,
+      "recall_macro": 1.0,
+      "f1_macro": 1.0,
+      "precision_weighted": 1.0,
+      "recall_weighted": 1.0,
+      "f1_weighted": 1.0,
+      "false_positive_rate": 0.0,
+      "detection_rate_tpr": 1.0,
+      "tp": 6,
+      "tn": 2,
+      "fp": 0,
+      "fn": 0,
+      "roc_auc": 1.0,
+      "confusion_matrix": [
+        [
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          2
+        ]
+      ],
+      "class_names": [
+        "BENIGN",
+        "BruteForce",
+        "DDoS",
+        "PortScan"
+      ]
+    },
+    "ensemble": {
+      "accuracy": 1.0,
+      "precision_macro": 1.0,
+      "recall_macro": 1.0,
+      "f1_macro": 1.0,
+      "precision_weighted": 1.0,
+      "recall_weighted": 1.0,
+      "f1_weighted": 1.0,
+      "false_positive_rate": 0.0,
+      "detection_rate_tpr": 1.0,
+      "tp": 6,
+      "tn": 2,
+      "fp": 0,
+      "fn": 0,
+      "roc_auc": 1.0,
+      "confusion_matrix": [
+        [
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          2
+        ]
+      ],
+      "class_names": [
+        "BENIGN",
+        "BruteForce",
+        "DDoS",
+        "PortScan"
+      ]
+    },
+    "isolation_forest": {
+      "accuracy": 0.125,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.5,
+      "detection_rate_tpr": 0.0,
+      "tp": 0,
+      "tn": 1,
+      "fp": 1,
+      "fn": 6,
+      "roc_auc": 0.0
+    }
+  }
+}
